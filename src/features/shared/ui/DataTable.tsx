@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useRef, useState } from 'react'
+import { ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronDown, Columns3 } from 'lucide-react'
 import {
   DropdownMenu,
@@ -98,6 +98,9 @@ export function ColumnsToggle<T>({
   )
 }
 
+// Distancia (px) al final del recuadro a partir de la cual se pide la próxima página.
+const NEAR_END_PX = 300
+
 // Tabla genérica que respeta la visibilidad de columnas.
 export function DataTable<T>({
   columns,
@@ -131,9 +134,25 @@ export function DataTable<T>({
   const cols = columns.filter((c) => isVisible(c.key))
   const showEmpty = !isLoading && rows.length === 0 && !loadingMore
 
-  // Scroll infinito robusto: un centinela invisible al final; cuando entra en
-  // viewport (con margen), pedimos la próxima página. Funciona sin importar qué
-  // elemento scrollee (desktop o mobile).
+  // Scroll infinito. Detección principal: distancia al final del recuadro que
+  // scrollea (solo eje vertical). En mobile la tabla también scrollea en
+  // horizontal (muchas columnas) y un centinela pegado a la izquierda quedaba
+  // fuera de vista al desplazarse a la derecha → nunca se pedía la próxima página.
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  const checkNearEnd = useCallback(() => {
+    const el = scrollRef.current
+    if (!el || !onReachEnd) return
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_END_PX) onReachEnd()
+  }, [onReachEnd])
+
+  // Al llegar filas nuevas (o si la página no llena el recuadro y no hay scroll
+  // posible) se vuelve a chequear.
+  useEffect(() => {
+    checkNearEnd()
+  }, [checkNearEnd, rows.length])
+
+  // Respaldo: centinela invisible al final (sticky a la izquierda y de ancho
+  // completo, así no se pierde con el scroll horizontal).
   const sentinelRef = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
     const el = sentinelRef.current
@@ -153,6 +172,8 @@ export function DataTable<T>({
   // centinela. Vacío: crece (flex-1) para centrar el estado vacío.
   return (
     <div
+      ref={scrollRef}
+      onScroll={checkNearEnd}
       className={`${
         showEmpty
           ? 'flex flex-1 flex-col overflow-hidden'
@@ -205,7 +226,7 @@ export function DataTable<T>({
       </table>
 
       {/* Centinela para el scroll infinito (invisible). */}
-      {onReachEnd && !showEmpty && <div ref={sentinelRef} aria-hidden className="h-px w-px" />}
+      {onReachEnd && !showEmpty && <div ref={sentinelRef} aria-hidden className="sticky left-0 h-px w-full shrink-0" />}
 
       {/* Estado vacío centrado en el espacio restante del contenedor. */}
       {showEmpty && (
