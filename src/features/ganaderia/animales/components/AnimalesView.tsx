@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useDebounce } from 'use-debounce'
-import { RotateCcw, Trash2 } from 'lucide-react'
+import { Printer, RotateCcw, Trash2 } from 'lucide-react'
 import { toast } from 'react-toastify'
 import PageHeader from '@features/shared/ui/PageHeader'
 import { Badge, ModuleScreen, Panel, PrimaryButton, ScrollArea, SearchInput } from '@features/shared/ui/primitives'
@@ -17,9 +17,10 @@ import { CATEGORIAS, ESTADOS, NOTAS_EDAD, SEXOS } from '../../shared/constants'
 import type { Animal, EstadoAnimal } from '../../shared/types'
 import { useDuenos } from '../../duenos/useDuenos'
 import { usePrecios } from '../../precios/usePrecios'
-import { SIN_DUENO, fetchAnimalesArchivedPage, fetchAnimalesPage } from '../animales.api'
+import { SIN_DUENO, fetchAllAnimales, fetchAnimalesArchivedPage, fetchAnimalesPage } from '../animales.api'
 import { usePurgeAnimal, useRestoreAnimal } from '../useAnimales'
 import AnimalFormDrawer from './AnimalFormDrawer'
+import AnimalesPrintReport from './AnimalesPrintReport'
 
 const PAGE_SIZE = 15
 
@@ -84,8 +85,12 @@ export const AnimalesView = () => {
     }
   }
 
+  const precioDe = useCallback(
+    (cat: string) => precios?.find((p) => p.categoria === cat)?.precioKg ?? 0,
+    [precios]
+  )
+
   const columns = useMemo(() => {
-    const precioDe = (cat: string) => precios?.find((p) => p.categoria === cat)?.precioKg ?? 0
     const cols = buildColumns(precioDe)
     if (!isTrash) return cols
     // En papelera: acciones de restaurar / eliminar definitivo.
@@ -114,7 +119,7 @@ export const AnimalesView = () => {
     }
     return [...cols, acciones]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [precios, isTrash])
+  }, [precioDe, isTrash])
   const [page, setPage] = useState(1)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [selected, setSelected] = useState<Animal | null>(null)
@@ -136,7 +141,36 @@ export const AnimalesView = () => {
     if (dueno) c.push({ key: 'due', label: dueno === SIN_DUENO ? 'Sin dueño' : `Dueño: ${dueno}`, onClear: () => setDueno('') })
     if (dateFrom || dateTo) c.push({ key: 'fec', label: `Ingreso: ${dateFrom || '…'} → ${dateTo || '…'}`, onClear: () => { setDateFrom(''); setDateTo('') } })
     return c
-  }, [categoria, sexo, estado, dueno, dateFrom, dateTo])
+  }, [categoria, sexo, estado, notaEdad, sinCaravana, dueno, dateFrom, dateTo])
+
+  // ----- Impresión: trae todos los animales filtrados y abre el diálogo del navegador.
+  const [printData, setPrintData] = useState<Animal[] | null>(null)
+  const [loadingPrint, setLoadingPrint] = useState(false)
+
+  const handlePrint = async () => {
+    setLoadingPrint(true)
+    try {
+      setPrintData(await fetchAllAnimales(filters))
+    } catch {
+      toast.error('No se pudo generar el listado', { theme: 'colored' })
+    } finally {
+      setLoadingPrint(false)
+    }
+  }
+
+  // Con el reporte ya montado se abre el diálogo; al cerrarlo se desmonta.
+  useEffect(() => {
+    if (!printData) return
+    const clear = () => setPrintData(null)
+    window.addEventListener('afterprint', clear)
+    const t = setTimeout(() => window.print(), 50)
+    return () => {
+      clearTimeout(t)
+      window.removeEventListener('afterprint', clear)
+    }
+  }, [printData])
+
+  const filtrosImpresion = [...(debounced ? [`Búsqueda: "${debounced}"`] : []), ...chips.map((c) => c.label)]
 
   const clearAll = () => { setCategoria(''); setSexo(''); setEstado(''); setNotaEdad(''); setSinCaravana(false); setDueno(''); setDateFrom(''); setDateTo('') }
 
@@ -179,6 +213,18 @@ export const AnimalesView = () => {
         actions={
           <div className="flex flex-wrap items-center justify-end gap-2">
             <TrashToggle view={view} onChange={setView} />
+            {!isTrash && (
+              <button
+                type="button"
+                onClick={handlePrint}
+                disabled={loadingPrint}
+                title="Imprimir listado por dueño (respeta los filtros)"
+                className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 sm:px-4 py-2 text-sm font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-60"
+              >
+                <Printer size={16} />
+                <span className="hidden sm:inline">{loadingPrint ? 'Preparando…' : 'Imprimir'}</span>
+              </button>
+            )}
             {!isTrash && <PrimaryButton onClick={openCreate}>Nuevo animal</PrimaryButton>}
           </div>
         }
@@ -295,6 +341,10 @@ export const AnimalesView = () => {
         onNavigate={setSelected}
         onClose={() => setDrawerOpen(false)}
       />
+
+      {printData && (
+        <AnimalesPrintReport animales={printData} precioDe={precioDe} filtros={filtrosImpresion} />
+      )}
 
       <ConfirmDialog
         open={!!purgeTarget}

@@ -183,3 +183,41 @@ html,
 body {
   overscroll-behavior-y: none;
 }
+
+/* ----- Impresión de reportes ------------------------------------------------
+   Los reportes imprimibles se montan en <body> con la clase .print-root.
+   En pantalla no se ven; al imprimir se oculta toda la app y queda solo el reporte. */
+.print-root {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+  body > *:not(.print-root) {
+    display: none !important;
+  }
+  .print-root {
+    display: block !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  /* Repetir encabezado de tabla en cada hoja y no cortar filas a la mitad. */
+  .print-root thead {
+    display: table-header-group;
+  }
+  .print-root tr {
+    break-inside: avoid;
+  }
+  .print-group h2 {
+    break-after: avoid;
+  }
+}

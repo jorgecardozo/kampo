@@ -88,6 +88,27 @@ export const fetchAnimales = async (f: AnimalesFilters = {}): Promise<Animal[]> 
   return (data ?? []).map(toAnimal)
 }
 
+// Trae TODOS los animales que cumplen los filtros (para reportes/impresión).
+// Supabase devuelve como máximo 1000 filas por consulta, así que se pide por bloques.
+const BLOQUE = 1000
+export const fetchAllAnimales = async (f: AnimalesFilters = {}): Promise<Animal[]> => {
+  const all: Animal[] = []
+  for (let from = 0; ; from += BLOQUE) {
+    let q = supabase
+      .from('animales')
+      .select('*')
+      .is('deleted_at', null)
+      .order('caravana', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, from + BLOQUE - 1)
+    q = applyFilters(q, f)
+    const { data, error } = await q
+    if (error) throw error
+    all.push(...(data ?? []).map(toAnimal))
+    if (!data || data.length < BLOQUE) return all
+  }
+}
+
 export const fetchAnimalesPage = async (
   f: AnimalesFilters,
   page: number,
