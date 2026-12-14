@@ -23,13 +23,15 @@ import { usePurgeAnimal, useRestoreAnimal } from '../useAnimales'
 import { signFotoUrls, thumbPath } from '../fotos.api'
 import AnimalFormDrawer from './AnimalFormDrawer'
 import AnimalesPrintReport from './AnimalesPrintReport'
+import { UltimaEdicionCell } from './HistorialCambios'
 
 const PAGE_SIZE = 15
 
-const estadoTone: Record<EstadoAnimal, 'green' | 'gray' | 'red'> = {
+const estadoTone: Record<EstadoAnimal, 'green' | 'gray' | 'red' | 'amber'> = {
   Activo: 'green',
   Vendido: 'gray',
   Muerto: 'red',
+  Perdido: 'amber',
 }
 
 const buildColumns = (
@@ -61,6 +63,11 @@ const buildColumns = (
   { key: 'potrero', label: 'Potrero', render: (a) => a.potrero },
   { key: 'dueno', label: 'Dueño', render: (a) => a.dueno || '-' },
   { key: 'ingreso', label: 'Ingreso', render: (a) => formatDate(a.fechaIngreso) },
+  {
+    key: 'editado',
+    label: 'Últ. edición',
+    render: (a) => <UltimaEdicionCell animalId={a.id} fecha={a.updatedAt} />,
+  },
   { key: 'estado', label: 'Estado', render: (a) => <Badge tone={estadoTone[a.estado]}>{a.estado}</Badge> },
 ]
 

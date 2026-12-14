@@ -45,6 +45,7 @@ const toAnimal = (r: Row): Animal => ({
   notaEdad: r.nota_edad ?? undefined,
   observaciones: r.observaciones ?? undefined,
   fotos: r.fotos ?? [],
+  updatedAt: r.updated_at ?? r.created_at ?? undefined,
 })
 
 const toRow = (a: Partial<Animal>): Row => {

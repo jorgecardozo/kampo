@@ -1,6 +1,6 @@
 export type CategoriaAnimal = 'Ternero/a' | 'Vaquillona' | 'Novillo' | 'Vaca' | 'Toro'
 export type SexoAnimal = 'Hembra' | 'Macho'
-export type EstadoAnimal = 'Activo' | 'Vendido' | 'Muerto'
+export type EstadoAnimal = 'Activo' | 'Vendido' | 'Muerto' | 'Perdido'
 export type ViaAplicacion = 'Subcutánea' | 'Intramuscular' | 'Oral' | 'Intranasal'
 
 export type Dueno = {
@@ -30,6 +30,8 @@ export type Animal = {
   observaciones?: string
   // Rutas en Storage (bucket animales-fotos). Se editan aparte (fotos.api.ts), no con el form.
   fotos?: string[]
+  // Última edición (la sella un trigger de la base; solo lectura).
+  updatedAt?: string
 }
 
 export type Veterinario = {

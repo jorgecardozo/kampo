@@ -16,6 +16,7 @@ import { useArchiveAnimal, useCreateAnimal, useUpdateAnimal } from '../useAnimal
 import { uploadFotos } from '../fotos.api'
 import { ColorOptionLabel } from '../../shared/ColorSwatch'
 import FotosField from './FotosField'
+import { HistorialList } from './HistorialCambios'
 
 const toOpts = (arr: readonly string[]) => arr.map((v) => ({ value: v, label: v }))
 
@@ -230,6 +231,21 @@ export const AnimalFormDrawer = ({ open, onClose, initial, items, onNavigate }: 
         pending={pendingFotos}
         onPendingChange={setPendingFotos}
       />
+
+      {/* Historial de cambios del animal (solo en edición) */}
+      {isEdit && (
+        <details className="md:col-span-2 mt-2 rounded-lg border border-gray-200 dark:border-gray-700 px-3 py-2">
+          <summary className="cursor-pointer text-sm font-semibold text-gray-700 dark:text-gray-200">
+            Historial de cambios
+            {initial!.updatedAt && (
+              <span className="ml-2 font-normal text-gray-400">
+                · última edición {formatDate(initial!.updatedAt)}
+              </span>
+            )}
+          </summary>
+          <HistorialList animalId={initial!.id} enabled={open} />
+        </details>
+      )}
 
       {/* Historial de vacunaciones de esta vaca (solo en edición) */}
       {isEdit && (
