@@ -4,6 +4,11 @@ import { type Page } from '@features/shared/lib/pagination'
 import type { Animal } from '../shared/types'
 import { pesoEstimado } from '../shared/constants'
 
+// Filtro por caravana. "Sin" incluye las vacías y los códigos automáticos
+// V-### que se asignan al crear un animal sin caravana (ver nextAutoCaravana).
+export type FiltroCaravana = 'con' | 'sin'
+const AUTO_CARAVANA_REGEX = '^V-[0-9]+$'
+
 // Valor especial para filtrar los animales SIN dueño asignado.
 export const SIN_DUENO = '__sin_dueno__'
 
@@ -13,7 +18,7 @@ export type AnimalesFilters = {
   sexo?: string
   estado?: string
   notaEdad?: string
-  sinCaravana?: boolean
+  caravana?: FiltroCaravana
   dueno?: string
   dateFrom?: string
   dateTo?: string
@@ -72,7 +77,11 @@ const applyFilters = (q: any, f: AnimalesFilters) => {
   if (f.estado) q = q.eq('estado', f.estado)
   if (f.notaEdad === 'Sin nota') q = q.is('nota_edad', null)
   else if (f.notaEdad) q = q.eq('nota_edad', f.notaEdad)
-  if (f.sinCaravana) q = q.is('caravana', null)
+  if (f.caravana === 'sin') {
+    q = q.or(`caravana.is.null,caravana.eq.,caravana.imatch.${AUTO_CARAVANA_REGEX}`)
+  } else if (f.caravana === 'con') {
+    q = q.not('caravana', 'is', null).neq('caravana', '').not('caravana', 'imatch', AUTO_CARAVANA_REGEX)
+  }
   if (f.dueno === SIN_DUENO) q = q.or('dueno.is.null,dueno.eq.')
   else if (f.dueno) q = q.eq('dueno', f.dueno)
   if (f.dateFrom) q = q.gte('fecha_ingreso', f.dateFrom)
