@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, Plus } from 'lucide-react'
 import { toast } from 'react-toastify'
 import { Drawer } from '@features/shared/ui/Drawer'
@@ -13,6 +13,9 @@ import type { Animal } from '../../shared/types'
 import { useDuenos } from '../../duenos/useDuenos'
 import { fetchVacunacionesByAnimal } from '../../vacunaciones/vacunaciones.api'
 import { useArchiveAnimal, useCreateAnimal, useUpdateAnimal } from '../useAnimales'
+import { uploadFotos } from '../fotos.api'
+import { ColorOptionLabel } from '../../shared/ColorSwatch'
+import FotosField from './FotosField'
 
 const toOpts = (arr: readonly string[]) => arr.map((v) => ({ value: v, label: v }))
 
@@ -46,6 +49,10 @@ export const AnimalFormDrawer = ({ open, onClose, initial, items, onNavigate }: 
   const canPrev = idx > 0
   const canNext = idx >= 0 && idx < (items?.length ?? 0) - 1
   const [form, setForm] = useState<Omit<Animal, 'id'>>(empty)
+  // Fotos elegidas en el alta (se suben cuando el animal ya tiene id).
+  const [pendingFotos, setPendingFotos] = useState<File[]>([])
+  const qc = useQueryClient()
+  const [subiendoFotos, setSubiendoFotos] = useState(false)
   const { mutateAsync: create, isPending: creating } = useCreateAnimal()
   const { mutateAsync: update, isPending: updating } = useUpdateAnimal()
   const { mutateAsync: archive, isPending: archiving } = useArchiveAnimal()
@@ -61,6 +68,7 @@ export const AnimalFormDrawer = ({ open, onClose, initial, items, onNavigate }: 
   // Prefill al abrir / al cambiar de fila seleccionada.
   useEffect(() => {
     if (open) setForm(initial ? { ...empty, ...initial } : empty)
+    setPendingFotos([])
   }, [open, initial])
 
   const set = (k: keyof typeof form, v: any) => setForm((p) => ({ ...p, [k]: v }))
@@ -87,14 +95,27 @@ export const AnimalFormDrawer = ({ open, onClose, initial, items, onNavigate }: 
   }
 
   const handleSubmit = async () => {
-    const data = { ...form, pesoKg: Number(form.pesoKg) || 0 }
+    // Las fotos no viajan con el form: se manejan aparte (FotosField / fotos.api).
+    const { fotos: _fotos, ...rest } = form
+    const data = { ...rest, pesoKg: Number(form.pesoKg) || 0 }
     try {
       if (isEdit) {
         await update({ id: initial!.id, data })
         toast.success('Animal actualizado', { theme: 'colored' })
       } else {
-        await create(data)
+        const creado = await create(data)
         toast.success('Animal registrado', { theme: 'colored' })
+        if (pendingFotos.length) {
+          setSubiendoFotos(true)
+          try {
+            await uploadFotos(creado.id, pendingFotos, [])
+            qc.invalidateQueries({ queryKey: ['ganaderia.animales'] })
+          } catch {
+            toast.error('El animal se registró, pero no se pudieron subir las fotos', { theme: 'colored' })
+          } finally {
+            setSubiendoFotos(false)
+          }
+        }
       }
       onClose()
     } catch {
@@ -109,7 +130,7 @@ export const AnimalFormDrawer = ({ open, onClose, initial, items, onNavigate }: 
       subtitle={isEdit ? `${initial!.categoria} · ${initial!.raza}` : 'Cargá un nuevo animal'}
       onClose={onClose}
       onSubmit={handleSubmit}
-      submitting={creating || updating}
+      submitting={creating || updating || subiendoFotos}
       submitLabel={isEdit ? 'Guardar cambios' : 'Registrar animal'}
       onPrev={onNavigate && idx > 0 ? () => onNavigate(items![idx - 1]) : undefined}
       onNext={onNavigate && canNext ? () => onNavigate(items![idx + 1]) : undefined}
@@ -150,7 +171,12 @@ export const AnimalFormDrawer = ({ open, onClose, initial, items, onNavigate }: 
         <FilterSelect isSearchable value={form.raza} onChange={(v) => set('raza', v)} options={toOpts(RAZAS)} />
       </Field>
       <Field label="Color">
-        <FilterSelect value={form.color} onChange={(v) => set('color', v)} options={toOpts(COLORES)} />
+        <FilterSelect
+          value={form.color}
+          onChange={(v) => set('color', v)}
+          options={toOpts(COLORES)}
+          formatOptionLabel={(o) => <ColorOptionLabel label={o.label} value={o.value} />}
+        />
       </Field>
       <Field label="Peso (kg)">
         <input type="number" className={inputClass} value={form.pesoKg} onChange={(e) => set('pesoKg', e.target.value)} />
@@ -197,6 +223,13 @@ export const AnimalFormDrawer = ({ open, onClose, initial, items, onNavigate }: 
           onChange={(e) => set('observaciones', e.target.value)}
         />
       </Field>
+
+      <FotosField
+        animalId={initial?.id}
+        fotos={initial?.fotos}
+        pending={pendingFotos}
+        onPendingChange={setPendingFotos}
+      />
 
       {/* Historial de vacunaciones de esta vaca (solo en edición) */}
       {isEdit && (

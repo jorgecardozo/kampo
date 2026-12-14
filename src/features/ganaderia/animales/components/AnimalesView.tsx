@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useDebounce } from 'use-debounce'
-import { Printer, RotateCcw, Trash2 } from 'lucide-react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { Camera, Printer, RotateCcw, Trash2 } from 'lucide-react'
 import { toast } from 'react-toastify'
 import PageHeader from '@features/shared/ui/PageHeader'
 import { Badge, ModuleScreen, Panel, PrimaryButton, ScrollArea, SearchInput } from '@features/shared/ui/primitives'
@@ -19,6 +20,7 @@ import { useDuenos } from '../../duenos/useDuenos'
 import { usePrecios } from '../../precios/usePrecios'
 import { type FiltroCaravana, SIN_DUENO, fetchAllAnimales, fetchAnimalesArchivedPage, fetchAnimalesPage } from '../animales.api'
 import { usePurgeAnimal, useRestoreAnimal } from '../useAnimales'
+import { signFotoUrls, thumbPath } from '../fotos.api'
 import AnimalFormDrawer from './AnimalFormDrawer'
 import AnimalesPrintReport from './AnimalesPrintReport'
 
@@ -30,7 +32,24 @@ const estadoTone: Record<EstadoAnimal, 'green' | 'gray' | 'red'> = {
   Muerto: 'red',
 }
 
-const buildColumns = (precioDe: (cat: string) => number): Column<Animal>[] => [
+const buildColumns = (
+  precioDe: (cat: string) => number,
+  thumbUrls: Record<string, string>
+): Column<Animal>[] => [
+  {
+    key: 'foto',
+    label: 'Foto',
+    render: (a) => {
+      const url = a.fotos?.[0] ? thumbUrls[thumbPath(a.fotos[0])] : undefined
+      return url ? (
+        <img src={url} alt="" className="h-9 w-9 rounded-md object-cover" loading="lazy" />
+      ) : (
+        <span className="flex h-9 w-9 items-center justify-center rounded-md bg-gray-100 dark:bg-gray-700 text-gray-300 dark:text-gray-500">
+          <Camera size={14} />
+        </span>
+      )
+    },
+  },
   { key: 'caravana', label: 'Caravana', hideable: false, className: 'font-semibold', render: (a) => a.caravana || '—' },
   { key: 'nombre', label: 'Nombre', truncate: true, render: (a) => a.nombre || '-' },
   { key: 'categoria', label: 'Categoría', render: (a) => a.categoria },
@@ -90,36 +109,6 @@ export const AnimalesView = () => {
     [precios]
   )
 
-  const columns = useMemo(() => {
-    const cols = buildColumns(precioDe)
-    if (!isTrash) return cols
-    // En papelera: acciones de restaurar / eliminar definitivo.
-    const acciones: Column<Animal> = {
-      key: 'acciones',
-      label: 'Acciones',
-      hideable: false,
-      render: (a) => (
-        <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-          <button
-            type="button"
-            onClick={() => handleRestore(a)}
-            className="inline-flex items-center gap-1 rounded-md border border-emerald-200 dark:border-emerald-900 px-2.5 py-1 text-xs font-medium text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/30"
-          >
-            <RotateCcw size={13} /> Restaurar
-          </button>
-          <button
-            type="button"
-            onClick={() => setPurgeTarget(a)}
-            className="inline-flex items-center gap-1 rounded-md border border-rose-200 dark:border-rose-900 px-2.5 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30"
-          >
-            <Trash2 size={13} /> Eliminar
-          </button>
-        </div>
-      ),
-    }
-    return [...cols, acciones]
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [precioDe, isTrash])
   const [page, setPage] = useState(1)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [selected, setSelected] = useState<Animal | null>(null)
@@ -182,6 +171,50 @@ export const AnimalesView = () => {
     page,
     pageSize: PAGE_SIZE,
   })
+
+  // Miniaturas de la primera foto de cada fila visible (un solo pedido de links).
+  const thumbPaths = useMemo(
+    () => list.rows.flatMap((a) => (a.fotos?.[0] ? [thumbPath(a.fotos[0])] : [])),
+    [list.rows]
+  )
+  const { data: thumbUrls } = useQuery({
+    queryKey: ['ganaderia.animales.thumbs', thumbPaths],
+    queryFn: () => signFotoUrls(thumbPaths),
+    enabled: thumbPaths.length > 0,
+    staleTime: 50 * 60 * 1000,
+    placeholderData: keepPreviousData,
+  })
+
+  const columns = useMemo(() => {
+    const cols = buildColumns(precioDe, thumbUrls ?? {})
+    if (!isTrash) return cols
+    // En papelera: acciones de restaurar / eliminar definitivo.
+    const acciones: Column<Animal> = {
+      key: 'acciones',
+      label: 'Acciones',
+      hideable: false,
+      render: (a) => (
+        <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            onClick={() => handleRestore(a)}
+            className="inline-flex items-center gap-1 rounded-md border border-emerald-200 dark:border-emerald-900 px-2.5 py-1 text-xs font-medium text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/30"
+          >
+            <RotateCcw size={13} /> Restaurar
+          </button>
+          <button
+            type="button"
+            onClick={() => setPurgeTarget(a)}
+            className="inline-flex items-center gap-1 rounded-md border border-rose-200 dark:border-rose-900 px-2.5 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30"
+          >
+            <Trash2 size={13} /> Eliminar
+          </button>
+        </div>
+      ),
+    }
+    return [...cols, acciones]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [precioDe, isTrash, thumbUrls])
 
   const hasFilters = !!(debounced || categoria || sexo || estado || notaEdad || caravana || dueno || dateFrom || dateTo)
 

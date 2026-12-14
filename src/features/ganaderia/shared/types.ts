@@ -28,6 +28,8 @@ export type Animal = {
   fechaIngreso: string
   notaEdad?: string
   observaciones?: string
+  // Rutas en Storage (bucket animales-fotos). Se editan aparte (fotos.api.ts), no con el form.
+  fotos?: string[]
 }
 
 export type Veterinario = {

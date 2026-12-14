@@ -30,6 +30,23 @@ export const RAZAS = [
 
 export const COLORES = ['Negro', 'Colorado', 'Overo', 'Barcino', 'Blanco', 'Tobiano']
 
+// Muestra visual (CSS background) de cada pelaje para el cuadrito del selector.
+// Overo / Barcino / Tobiano son pelajes con manchas o rayas → se dibujan con patrón.
+const NEGRO = '#1c1917'
+const COLORADO = '#9a3412'
+const BLANCO = '#f5f5f4'
+export const COLOR_SWATCH: Record<string, string> = {
+  Negro: NEGRO,
+  Colorado: COLORADO,
+  Blanco: BLANCO,
+  // Overo: base blanca con manchas coloradas.
+  Overo: `radial-gradient(circle at 30% 30%, ${COLORADO} 0 28%, transparent 30%), radial-gradient(circle at 75% 70%, ${COLORADO} 0 24%, transparent 26%), ${BLANCO}`,
+  // Barcino: rayas oscuras sobre colorado (atigrado).
+  Barcino: `repeating-linear-gradient(135deg, ${NEGRO} 0 2px, ${COLORADO} 2px 5px)`,
+  // Tobiano: base blanca con manchas negras grandes.
+  Tobiano: `radial-gradient(circle at 25% 75%, ${NEGRO} 0 32%, transparent 34%), radial-gradient(circle at 80% 25%, ${NEGRO} 0 26%, transparent 28%), ${BLANCO}`,
+}
+
 export const POTREROS = [
   'Potrero 1 - Norte',
   'Potrero 2 - Sur',

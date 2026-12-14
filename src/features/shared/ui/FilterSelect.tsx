@@ -1,3 +1,4 @@
+import { ReactNode } from 'react'
 import Select from 'react-select'
 
 export type SelectOption = { value: string; label: string }
@@ -9,6 +10,8 @@ type Props = {
   placeholder?: string
   isSearchable?: boolean
   className?: string
+  // Render personalizado de cada opción (lista y valor elegido), ej: con un ícono o color.
+  formatOptionLabel?: (option: SelectOption) => ReactNode
 }
 
 // Selector de opciones basado en react-select (mismo motor que usaba el proyecto
@@ -20,6 +23,7 @@ export const FilterSelect = ({
   placeholder = 'Seleccionar…',
   isSearchable = false,
   className = '',
+  formatOptionLabel,
 }: Props) => {
   const selected = options.find((o) => o.value === value) ?? null
 
@@ -31,6 +35,7 @@ export const FilterSelect = ({
       value={selected}
       onChange={(opt) => onChange((opt as SelectOption | null)?.value ?? '')}
       options={options}
+      formatOptionLabel={formatOptionLabel}
       menuPortalTarget={typeof document !== 'undefined' ? document.body : undefined}
       styles={{ menuPortal: (base) => ({ ...base, zIndex: 9999 }) }}
       classNames={{

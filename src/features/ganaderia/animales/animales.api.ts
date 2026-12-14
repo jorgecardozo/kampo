@@ -3,6 +3,7 @@ import { getCampoActual } from 'lib/campoActual'
 import { type Page } from '@features/shared/lib/pagination'
 import type { Animal } from '../shared/types'
 import { pesoEstimado } from '../shared/constants'
+import { removeAllFotos } from './fotos.api'
 
 // Filtro por caravana. "Sin" incluye las vacías y los códigos automáticos
 // V-### que se asignan al crear un animal sin caravana (ver nextAutoCaravana).
@@ -43,6 +44,7 @@ const toAnimal = (r: Row): Animal => ({
   fechaIngreso: r.fecha_ingreso ?? '',
   notaEdad: r.nota_edad ?? undefined,
   observaciones: r.observaciones ?? undefined,
+  fotos: r.fotos ?? [],
 })
 
 const toRow = (a: Partial<Animal>): Row => {
@@ -211,6 +213,9 @@ export const restoreAnimal = async (id: string): Promise<void> => {
 
 // Borrado físico definitivo (solo desde la Papelera, con confirmación).
 export const purgeAnimal = async (id: string): Promise<void> => {
+  const { data: row } = await supabase.from('animales').select('fotos').eq('id', id).maybeSingle()
   const { error } = await supabase.from('animales').delete().eq('id', id)
   if (error) throw error
+  // Sus fotos en Storage (si falla, quedan huérfanas pero no rompe el borrado).
+  await removeAllFotos((row as any)?.fotos ?? []).catch(() => {})
 }
