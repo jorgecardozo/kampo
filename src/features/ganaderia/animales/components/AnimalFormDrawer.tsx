@@ -41,6 +41,7 @@ const empty: Omit<Animal, 'id'> = {
   dueno: '',
   estado: 'Activo',
   fechaIngreso: toISODate(new Date()),
+  registradaAprovis: false,
 }
 
 export const AnimalFormDrawer = ({ open, onClose, initial, items, onNavigate }: Props) => {
@@ -215,6 +216,16 @@ export const AnimalFormDrawer = ({ open, onClose, initial, items, onNavigate }: 
       </Field>
       <Field label="Estado">
         <FilterSelect value={form.estado} onChange={(v) => set('estado', v)} options={toOpts(ESTADOS)} />
+      </Field>
+      <Field label="APROVIS">
+        <FilterSelect
+          value={form.registradaAprovis ? 'si' : 'no'}
+          onChange={(v) => set('registradaAprovis', v === 'si')}
+          options={[
+            { value: 'no', label: 'No registrada' },
+            { value: 'si', label: 'Registrada' },
+          ]}
+        />
       </Field>
       <Field label="Observaciones" full>
         <textarea

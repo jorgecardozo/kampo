@@ -28,6 +28,8 @@ export type Animal = {
   fechaIngreso: string
   notaEdad?: string
   observaciones?: string
+  // Si ya fue registrado en APROVIS.
+  registradaAprovis: boolean
   // Rutas en Storage (bucket animales-fotos). Se editan aparte (fotos.api.ts), no con el form.
   fotos?: string[]
   // Última edición (la sella un trigger de la base; solo lectura).

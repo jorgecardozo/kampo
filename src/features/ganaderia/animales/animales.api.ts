@@ -8,6 +8,9 @@ import { removeAllFotos } from './fotos.api'
 // Filtro por caravana. "Sin" incluye las vacías y los códigos automáticos
 // V-### que se asignan al crear un animal sin caravana (ver nextAutoCaravana).
 export type FiltroCaravana = 'con' | 'sin'
+
+// Filtro por registro en APROVIS.
+export type FiltroAprovis = 'si' | 'no'
 const AUTO_CARAVANA_REGEX = '^V-[0-9]+$'
 
 // Valor especial para filtrar los animales SIN dueño asignado.
@@ -20,6 +23,7 @@ export type AnimalesFilters = {
   estado?: string
   notaEdad?: string
   caravana?: FiltroCaravana
+  aprovis?: FiltroAprovis
   dueno?: string
   dateFrom?: string
   dateTo?: string
@@ -44,6 +48,7 @@ const toAnimal = (r: Row): Animal => ({
   fechaIngreso: r.fecha_ingreso ?? '',
   notaEdad: r.nota_edad ?? undefined,
   observaciones: r.observaciones ?? undefined,
+  registradaAprovis: !!r.registrada_aprovis,
   fotos: r.fotos ?? [],
   updatedAt: r.updated_at ?? r.created_at ?? undefined,
 })
@@ -64,6 +69,7 @@ const toRow = (a: Partial<Animal>): Row => {
   if (a.fechaIngreso !== undefined) r.fecha_ingreso = a.fechaIngreso || null
   if (a.notaEdad !== undefined) r.nota_edad = a.notaEdad || null
   if (a.observaciones !== undefined) r.observaciones = a.observaciones || null
+  if (a.registradaAprovis !== undefined) r.registrada_aprovis = !!a.registradaAprovis
   return r
 }
 
@@ -85,6 +91,7 @@ const applyFilters = (q: any, f: AnimalesFilters) => {
   } else if (f.caravana === 'con') {
     q = q.not('caravana', 'is', null).neq('caravana', '').not('caravana', 'imatch', AUTO_CARAVANA_REGEX)
   }
+  if (f.aprovis) q = q.eq('registrada_aprovis', f.aprovis === 'si')
   if (f.dueno === SIN_DUENO) q = q.or('dueno.is.null,dueno.eq.')
   else if (f.dueno) q = q.eq('dueno', f.dueno)
   if (f.dateFrom) q = q.gte('fecha_ingreso', f.dateFrom)

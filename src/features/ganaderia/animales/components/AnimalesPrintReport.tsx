@@ -42,6 +42,7 @@ const buildPrintColumns = (precioDe: Props['precioDe']): PrintColumn[] => [
   { key: 'potrero', label: 'Potrero', render: (a) => a.potrero },
   { key: 'dueno', label: 'Dueño', render: (a) => a.dueno || '-' },
   { key: 'ingreso', label: 'Ingreso', render: (a) => formatDate(a.fechaIngreso) },
+  { key: 'aprovis', label: 'APROVIS', render: (a) => (a.registradaAprovis ? 'Registrada' : 'No') },
   { key: 'estado', label: 'Estado', render: (a) => a.estado },
 ]
 
