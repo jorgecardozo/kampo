@@ -12,11 +12,38 @@ type Grupo = {
   valorTotal: number
 }
 
+type PrintColumn = {
+  key: string // misma clave que la columna de la tabla en pantalla
+  label: string
+  align?: 'right'
+  render: (a: Animal) => string
+}
+
 type Props = {
   animales: Animal[]
   precioDe: (categoria: string) => number
   filtros: string[]
+  isVisible: (key: string) => boolean
 }
+
+const formatKg = (kg: number) => `${new Intl.NumberFormat('es-AR').format(kg)} kg`
+
+// Columnas imprimibles (texto plano), en el mismo orden y con las mismas claves
+// que la tabla de AnimalesView: se imprimen solo las que están visibles.
+const buildPrintColumns = (precioDe: Props['precioDe']): PrintColumn[] => [
+  { key: 'caravana', label: 'Caravana', render: (a) => a.caravana || '—' },
+  { key: 'nombre', label: 'Nombre', render: (a) => a.nombre || '-' },
+  { key: 'categoria', label: 'Categoría', render: (a) => a.categoria },
+  { key: 'raza', label: 'Raza', render: (a) => a.raza },
+  { key: 'sexo', label: 'Sexo', render: (a) => a.sexo },
+  { key: 'notaEdad', label: 'Edad', render: (a) => a.notaEdad || '—' },
+  { key: 'peso', label: 'Peso', align: 'right', render: (a) => formatKg(a.pesoKg) },
+  { key: 'valor', label: 'Valor', align: 'right', render: (a) => formatCurrency(a.pesoKg * precioDe(a.categoria)) },
+  { key: 'potrero', label: 'Potrero', render: (a) => a.potrero },
+  { key: 'dueno', label: 'Dueño', render: (a) => a.dueno || '-' },
+  { key: 'ingreso', label: 'Ingreso', render: (a) => formatDate(a.fechaIngreso) },
+  { key: 'estado', label: 'Estado', render: (a) => a.estado },
+]
 
 // Agrupa por dueño (alfabético, "Sin dueño" al final) con subtotales.
 const agruparPorDueno = (animales: Animal[], precioDe: Props['precioDe']): Grupo[] => {
@@ -36,16 +63,26 @@ const agruparPorDueno = (animales: Animal[], precioDe: Props['precioDe']): Grupo
   })
 }
 
-const formatKg = (kg: number) => `${new Intl.NumberFormat('es-AR').format(kg)} kg`
-
-const COLUMNAS = ['Caravana', 'Nombre', 'Categoría', 'Raza', 'Sexo', 'Edad', 'Peso', 'Valor', 'Potrero', 'Ingreso', 'Estado']
+const cell = 'border border-gray-400 px-1 py-0.5'
 
 // Reporte imprimible de animales por dueño. Se monta en <body> y solo es
 // visible al imprimir (ver estilos .print-root en global.css).
-export const AnimalesPrintReport = ({ animales, precioDe, filtros }: Props) => {
+export const AnimalesPrintReport = ({ animales, precioDe, filtros, isVisible }: Props) => {
   const grupos = useMemo(() => agruparPorDueno(animales, precioDe), [animales, precioDe])
+  const columnas = buildPrintColumns(precioDe).filter((c) => isVisible(c.key))
+  const conPeso = isVisible('peso')
+  const conValor = isVisible('valor')
+  const conSubtotales = conPeso || conValor
   const totalPeso = grupos.reduce((s, g) => s + g.pesoTotal, 0)
   const totalValor = grupos.reduce((s, g) => s + g.valorTotal, 0)
+
+  // Celda del pie de cada grupo: label en la primera columna, subtotales
+  // debajo de Peso / Valor, el resto vacío.
+  const subtotalCell = (c: PrintColumn, i: number, g: Grupo) => {
+    if (c.key === 'peso') return formatKg(g.pesoTotal)
+    if (c.key === 'valor') return formatCurrency(g.valorTotal)
+    return i === 0 ? 'Subtotal' : ''
+  }
 
   return createPortal(
     <div className="print-root text-black bg-white text-[10px] leading-tight">
@@ -68,9 +105,12 @@ export const AnimalesPrintReport = ({ animales, precioDe, filtros }: Props) => {
           <table className="w-full border-collapse">
             <thead>
               <tr>
-                {COLUMNAS.map((c) => (
-                  <th key={c} className="border border-gray-400 bg-gray-100 px-1 py-0.5 text-left font-semibold">
-                    {c}
+                {columnas.map((c) => (
+                  <th
+                    key={c.key}
+                    className={`${cell} bg-gray-100 font-semibold ${c.align === 'right' ? 'text-right' : 'text-left'}`}
+                  >
+                    {c.label}
                   </th>
                 ))}
               </tr>
@@ -78,39 +118,37 @@ export const AnimalesPrintReport = ({ animales, precioDe, filtros }: Props) => {
             <tbody>
               {g.animales.map((a) => (
                 <tr key={a.id}>
-                  <td className="border border-gray-400 px-1 py-0.5 font-semibold">{a.caravana || '—'}</td>
-                  <td className="border border-gray-400 px-1 py-0.5">{a.nombre || '-'}</td>
-                  <td className="border border-gray-400 px-1 py-0.5">{a.categoria}</td>
-                  <td className="border border-gray-400 px-1 py-0.5">{a.raza}</td>
-                  <td className="border border-gray-400 px-1 py-0.5">{a.sexo}</td>
-                  <td className="border border-gray-400 px-1 py-0.5">{a.notaEdad || '—'}</td>
-                  <td className="border border-gray-400 px-1 py-0.5 text-right">{formatKg(a.pesoKg)}</td>
-                  <td className="border border-gray-400 px-1 py-0.5 text-right">
-                    {formatCurrency(a.pesoKg * precioDe(a.categoria))}
-                  </td>
-                  <td className="border border-gray-400 px-1 py-0.5">{a.potrero}</td>
-                  <td className="border border-gray-400 px-1 py-0.5">{formatDate(a.fechaIngreso)}</td>
-                  <td className="border border-gray-400 px-1 py-0.5">{a.estado}</td>
+                  {columnas.map((c) => (
+                    <td
+                      key={c.key}
+                      className={`${cell} ${c.align === 'right' ? 'text-right' : ''} ${c.key === 'caravana' ? 'font-semibold' : ''}`}
+                    >
+                      {c.render(a)}
+                    </td>
+                  ))}
                 </tr>
               ))}
             </tbody>
-            <tfoot>
-              <tr className="font-semibold">
-                <td colSpan={6} className="border border-gray-400 px-1 py-0.5 text-right">
-                  Subtotal {g.dueno}
-                </td>
-                <td className="border border-gray-400 px-1 py-0.5 text-right">{formatKg(g.pesoTotal)}</td>
-                <td className="border border-gray-400 px-1 py-0.5 text-right">{formatCurrency(g.valorTotal)}</td>
-                <td colSpan={3} className="border border-gray-400" />
-              </tr>
-            </tfoot>
+            {conSubtotales && (
+              <tfoot>
+                <tr className="font-semibold">
+                  {columnas.map((c, i) => (
+                    <td key={c.key} className={`${cell} ${c.align === 'right' ? 'text-right' : ''}`}>
+                      {subtotalCell(c, i, g)}
+                    </td>
+                  ))}
+                </tr>
+              </tfoot>
+            )}
           </table>
         </section>
       ))}
 
       {grupos.length > 1 && (
         <p className="mt-2 border-t border-black pt-1 text-xs font-bold">
-          Total general: {animales.length} animales · {formatKg(totalPeso)} · {formatCurrency(totalValor)}
+          Total general: {animales.length} animales
+          {conPeso && ` · ${formatKg(totalPeso)}`}
+          {conValor && ` · ${formatCurrency(totalValor)}`}
         </p>
       )}
     </div>,

@@ -218,7 +218,7 @@ export const AnimalesView = () => {
                 type="button"
                 onClick={handlePrint}
                 disabled={loadingPrint}
-                title="Imprimir listado por dueño (respeta los filtros)"
+                title="Imprimir listado por dueño (respeta filtros y columnas visibles)"
                 className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 sm:px-4 py-2 text-sm font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-60"
               >
                 <Printer size={16} />
@@ -343,7 +343,12 @@ export const AnimalesView = () => {
       />
 
       {printData && (
-        <AnimalesPrintReport animales={printData} precioDe={precioDe} filtros={filtrosImpresion} />
+        <AnimalesPrintReport
+          animales={printData}
+          precioDe={precioDe}
+          filtros={filtrosImpresion}
+          isVisible={isVisible}
+        />
       )}
 
       <ConfirmDialog
