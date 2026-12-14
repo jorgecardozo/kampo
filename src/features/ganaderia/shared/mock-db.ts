@@ -75,6 +75,7 @@ const buildAnimales = (n: number): Animal[] => {
       estado: Math.random() > 0.92 ? pick(['Vendido', 'Muerto'] as const) : 'Activo',
       fechaIngreso: toISODate(ingreso),
       registradaAprovis: i % 3 === 0,
+      prenada: (categoria === 'Vaca' || categoria === 'Vaquillona') && Math.random() > 0.5,
     })
   }
   return out

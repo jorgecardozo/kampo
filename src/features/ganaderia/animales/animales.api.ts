@@ -2,7 +2,7 @@ import { supabase } from 'lib/supabase'
 import { getCampoActual } from 'lib/campoActual'
 import { type Page } from '@features/shared/lib/pagination'
 import type { Animal } from '../shared/types'
-import { pesoEstimado } from '../shared/constants'
+import { CATEGORIAS_PRENEZ, pesoEstimado } from '../shared/constants'
 import { removeAllFotos } from './fotos.api'
 
 // Filtro por caravana. "Sin" incluye las vacías y los códigos automáticos
@@ -11,6 +11,9 @@ export type FiltroCaravana = 'con' | 'sin'
 
 // Filtro por registro en APROVIS.
 export type FiltroAprovis = 'si' | 'no'
+
+// Filtro por preñez. "No" trae solo vacas/vaquillonas no preñadas.
+export type FiltroPrenez = 'si' | 'no'
 const AUTO_CARAVANA_REGEX = '^V-[0-9]+$'
 
 // Valor especial para filtrar los animales SIN dueño asignado.
@@ -24,6 +27,7 @@ export type AnimalesFilters = {
   notaEdad?: string
   caravana?: FiltroCaravana
   aprovis?: FiltroAprovis
+  prenez?: FiltroPrenez
   dueno?: string
   dateFrom?: string
   dateTo?: string
@@ -49,6 +53,7 @@ const toAnimal = (r: Row): Animal => ({
   notaEdad: r.nota_edad ?? undefined,
   observaciones: r.observaciones ?? undefined,
   registradaAprovis: !!r.registrada_aprovis,
+  prenada: !!r.prenada,
   fotos: r.fotos ?? [],
   updatedAt: r.updated_at ?? r.created_at ?? undefined,
 })
@@ -70,6 +75,7 @@ const toRow = (a: Partial<Animal>): Row => {
   if (a.notaEdad !== undefined) r.nota_edad = a.notaEdad || null
   if (a.observaciones !== undefined) r.observaciones = a.observaciones || null
   if (a.registradaAprovis !== undefined) r.registrada_aprovis = !!a.registradaAprovis
+  if (a.prenada !== undefined) r.prenada = !!a.prenada
   return r
 }
 
@@ -92,6 +98,8 @@ const applyFilters = (q: any, f: AnimalesFilters) => {
     q = q.not('caravana', 'is', null).neq('caravana', '').not('caravana', 'imatch', AUTO_CARAVANA_REGEX)
   }
   if (f.aprovis) q = q.eq('registrada_aprovis', f.aprovis === 'si')
+  if (f.prenez === 'si') q = q.eq('prenada', true)
+  else if (f.prenez === 'no') q = q.eq('prenada', false).in('categoria', CATEGORIAS_PRENEZ)
   if (f.dueno === SIN_DUENO) q = q.or('dueno.is.null,dueno.eq.')
   else if (f.dueno) q = q.eq('dueno', f.dueno)
   if (f.dateFrom) q = q.gte('fecha_ingreso', f.dateFrom)

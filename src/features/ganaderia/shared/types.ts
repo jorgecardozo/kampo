@@ -30,6 +30,8 @@ export type Animal = {
   observaciones?: string
   // Si ya fue registrado en APROVIS.
   registradaAprovis: boolean
+  // Preñez (solo aplica a Vaca / Vaquillona).
+  prenada: boolean
   // Rutas en Storage (bucket animales-fotos). Se editan aparte (fotos.api.ts), no con el form.
   fotos?: string[]
   // Última edición (la sella un trigger de la base; solo lectura).

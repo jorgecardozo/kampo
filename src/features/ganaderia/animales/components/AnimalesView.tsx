@@ -14,11 +14,11 @@ import { useListMode } from '@features/shared/hooks/useListMode'
 import { InfiniteFooter, ModeToggle, Pagination } from '@features/shared/ui/ListControls'
 import { formatCurrency, formatDate } from '@features/shared/lib/format'
 import { DateRangeInputs, FilterField, FiltersBar } from '@features/shared/ui/FiltersBar'
-import { CATEGORIAS, ESTADOS, NOTAS_EDAD, SEXOS } from '../../shared/constants'
+import { CATEGORIAS, ESTADOS, NOTAS_EDAD, SEXOS, puedePrenar } from '../../shared/constants'
 import type { Animal, EstadoAnimal } from '../../shared/types'
 import { useDuenos } from '../../duenos/useDuenos'
 import { usePrecios } from '../../precios/usePrecios'
-import { type FiltroAprovis, type FiltroCaravana, SIN_DUENO, fetchAllAnimales, fetchAnimalesArchivedPage, fetchAnimalesPage } from '../animales.api'
+import { type FiltroAprovis, type FiltroCaravana, type FiltroPrenez, SIN_DUENO, fetchAllAnimales, fetchAnimalesArchivedPage, fetchAnimalesPage } from '../animales.api'
 import { usePurgeAnimal, useRestoreAnimal } from '../useAnimales'
 import { signFotoUrls, thumbPath } from '../fotos.api'
 import AnimalFormDrawer from './AnimalFormDrawer'
@@ -69,6 +69,12 @@ const buildColumns = (
     render: (a) => <UltimaEdicionCell animalId={a.id} fecha={a.updatedAt} />,
   },
   {
+    key: 'prenez',
+    label: 'Preñez',
+    render: (a) =>
+      !puedePrenar(a.categoria) ? '—' : a.prenada ? <Badge tone="green">Preñada</Badge> : <Badge tone="gray">No preñada</Badge>,
+  },
+  {
     key: 'aprovis',
     label: 'APROVIS',
     render: (a) =>
@@ -86,6 +92,7 @@ export const AnimalesView = () => {
   const [notaEdad, setNotaEdad] = useState('')
   const [caravana, setCaravana] = useState<FiltroCaravana | ''>('')
   const [aprovis, setAprovis] = useState<FiltroAprovis | ''>('')
+  const [prenez, setPrenez] = useState<FiltroPrenez | ''>('')
   const [dueno, setDueno] = useState('')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
@@ -129,8 +136,8 @@ export const AnimalesView = () => {
   const { isVisible, toggle } = useColumnVisibility()
 
   const filters = useMemo(
-    () => ({ search: debounced, categoria, sexo, estado, notaEdad, caravana: caravana || undefined, aprovis: aprovis || undefined, dueno, dateFrom: dateFrom || undefined, dateTo: dateTo || undefined }),
-    [debounced, categoria, sexo, estado, notaEdad, caravana, aprovis, dueno, dateFrom, dateTo]
+    () => ({ search: debounced, categoria, sexo, estado, notaEdad, caravana: caravana || undefined, aprovis: aprovis || undefined, prenez: prenez || undefined, dueno, dateFrom: dateFrom || undefined, dateTo: dateTo || undefined }),
+    [debounced, categoria, sexo, estado, notaEdad, caravana, aprovis, prenez, dueno, dateFrom, dateTo]
   )
   useEffect(() => setPage(1), [filters, mode, view])
 
@@ -142,10 +149,11 @@ export const AnimalesView = () => {
     if (notaEdad) c.push({ key: 'ned', label: notaEdad, onClear: () => setNotaEdad('') })
     if (caravana) c.push({ key: 'car', label: caravana === 'sin' ? 'Sin caravana' : 'Con caravana', onClear: () => setCaravana('') })
     if (aprovis) c.push({ key: 'apr', label: aprovis === 'si' ? 'Registrada en APROVIS' : 'No registrada en APROVIS', onClear: () => setAprovis('') })
+    if (prenez) c.push({ key: 'pre', label: prenez === 'si' ? 'Preñadas' : 'No preñadas', onClear: () => setPrenez('') })
     if (dueno) c.push({ key: 'due', label: dueno === SIN_DUENO ? 'Sin dueño' : `Dueño: ${dueno}`, onClear: () => setDueno('') })
     if (dateFrom || dateTo) c.push({ key: 'fec', label: `Ingreso: ${dateFrom || '…'} → ${dateTo || '…'}`, onClear: () => { setDateFrom(''); setDateTo('') } })
     return c
-  }, [categoria, sexo, estado, notaEdad, caravana, aprovis, dueno, dateFrom, dateTo])
+  }, [categoria, sexo, estado, notaEdad, caravana, aprovis, prenez, dueno, dateFrom, dateTo])
 
   // ----- Impresión: trae todos los animales filtrados y abre el diálogo del navegador.
   const [printData, setPrintData] = useState<Animal[] | null>(null)
@@ -176,7 +184,7 @@ export const AnimalesView = () => {
 
   const filtrosImpresion = [...(debounced ? [`Búsqueda: "${debounced}"`] : []), ...chips.map((c) => c.label)]
 
-  const clearAll = () => { setCategoria(''); setSexo(''); setEstado(''); setNotaEdad(''); setCaravana(''); setAprovis(''); setDueno(''); setDateFrom(''); setDateTo('') }
+  const clearAll = () => { setCategoria(''); setSexo(''); setEstado(''); setNotaEdad(''); setCaravana(''); setAprovis(''); setPrenez(''); setDueno(''); setDateFrom(''); setDateTo('') }
 
   const list = useListQuery<Animal>({
     key: ['ganaderia.animales', view, filters],
@@ -231,7 +239,7 @@ export const AnimalesView = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [precioDe, isTrash, thumbUrls])
 
-  const hasFilters = !!(debounced || categoria || sexo || estado || notaEdad || caravana || aprovis || dueno || dateFrom || dateTo)
+  const hasFilters = !!(debounced || categoria || sexo || estado || notaEdad || caravana || aprovis || prenez || dueno || dateFrom || dateTo)
 
   // Mensaje/acción del estado vacío según contexto.
   const emptyState = isTrash
@@ -334,6 +342,18 @@ export const AnimalesView = () => {
                   { value: '', label: 'Todas' },
                   { value: 'con', label: 'Con caravana' },
                   { value: 'sin', label: 'Sin caravana (o código V-###)' },
+                ]}
+              />
+            </FilterField>
+            <FilterField label="Preñez">
+              <FilterSelect
+                value={prenez}
+                onChange={(v) => setPrenez(v as FiltroPrenez | '')}
+                placeholder="Todas"
+                options={[
+                  { value: '', label: 'Todas' },
+                  { value: 'si', label: 'Preñadas' },
+                  { value: 'no', label: 'No preñadas' },
                 ]}
               />
             </FilterField>

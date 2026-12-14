@@ -49,6 +49,7 @@ const CAMPOS: Record<string, string> = {
   nota_edad: 'Edad',
   observaciones: 'Observaciones',
   registrada_aprovis: 'APROVIS',
+  prenada: 'Preñez',
   fotos: 'Fotos',
   deleted_at: 'Papelera',
   campo_id: 'Campo',
@@ -66,6 +67,7 @@ export const formatValor = (campo: string, v: unknown): string => {
   if (campo === 'fotos') return `${Array.isArray(v) ? v.length : 0} fotos`
   if (campo === 'deleted_at') return vacio(v) ? 'Activo' : 'Archivado'
   if (campo === 'registrada_aprovis') return v === true ? 'Registrada' : 'No registrada'
+  if (campo === 'prenada') return v === true ? 'Preñada' : 'No preñada'
   if (vacio(v)) return '—'
   if (campo === 'peso_kg') return `${v} kg`
   if (campo.startsWith('fecha_')) return formatDate(String(v))

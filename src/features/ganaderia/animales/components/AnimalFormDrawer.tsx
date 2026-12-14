@@ -8,7 +8,7 @@ import { Field, inputClass } from '@features/shared/ui/FormModal'
 import FilterSelect from '@features/shared/ui/FilterSelect'
 import { EmptyRow, LoadingRow, Table, Td, Th } from '@features/shared/ui/primitives'
 import { formatDate, toISODate } from '@features/shared/lib/format'
-import { CATEGORIAS, COLORES, ESTADOS, NOTAS_EDAD, POTREROS, RAZAS, SEXOS, pesoEstimado } from '../../shared/constants'
+import { CATEGORIAS, COLORES, ESTADOS, NOTAS_EDAD, POTREROS, RAZAS, SEXOS, pesoEstimado, puedePrenar } from '../../shared/constants'
 import type { Animal } from '../../shared/types'
 import { useDuenos } from '../../duenos/useDuenos'
 import { fetchVacunacionesByAnimal } from '../../vacunaciones/vacunaciones.api'
@@ -42,6 +42,7 @@ const empty: Omit<Animal, 'id'> = {
   estado: 'Activo',
   fechaIngreso: toISODate(new Date()),
   registradaAprovis: false,
+  prenada: false,
 }
 
 export const AnimalFormDrawer = ({ open, onClose, initial, items, onNavigate }: Props) => {
@@ -83,7 +84,13 @@ export const AnimalFormDrawer = ({ open, onClose, initial, items, onNavigate }: 
     Novillo: 'Macho',
   }
   const setCategoria = (v: string) =>
-    setForm((p) => ({ ...p, categoria: v, ...(sexoPorCategoria[v] ? { sexo: sexoPorCategoria[v] } : {}) }))
+    setForm((p) => ({
+      ...p,
+      categoria: v,
+      ...(sexoPorCategoria[v] ? { sexo: sexoPorCategoria[v] } : {}),
+      // Solo Vaca / Vaquillona pueden quedar marcadas como preñadas.
+      ...(puedePrenar(v) ? {} : { prenada: false }),
+    }))
 
   const handleArchive = async () => {
     if (!initial) return
@@ -217,6 +224,18 @@ export const AnimalFormDrawer = ({ open, onClose, initial, items, onNavigate }: 
       <Field label="Estado">
         <FilterSelect value={form.estado} onChange={(v) => set('estado', v)} options={toOpts(ESTADOS)} />
       </Field>
+      {puedePrenar(form.categoria) && (
+        <Field label="Preñez">
+          <FilterSelect
+            value={form.prenada ? 'si' : 'no'}
+            onChange={(v) => set('prenada', v === 'si')}
+            options={[
+              { value: 'no', label: 'No preñada' },
+              { value: 'si', label: 'Preñada' },
+            ]}
+          />
+        </Field>
+      )}
       <Field label="APROVIS">
         <FilterSelect
           value={form.registradaAprovis ? 'si' : 'no'}

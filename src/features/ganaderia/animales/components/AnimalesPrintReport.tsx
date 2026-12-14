@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { formatCurrency, formatDate } from '@features/shared/lib/format'
 import type { Animal } from '../../shared/types'
+import { puedePrenar } from '../../shared/constants'
 
 const SIN_DUENO_LABEL = 'Sin dueño'
 
@@ -42,6 +43,7 @@ const buildPrintColumns = (precioDe: Props['precioDe']): PrintColumn[] => [
   { key: 'potrero', label: 'Potrero', render: (a) => a.potrero },
   { key: 'dueno', label: 'Dueño', render: (a) => a.dueno || '-' },
   { key: 'ingreso', label: 'Ingreso', render: (a) => formatDate(a.fechaIngreso) },
+  { key: 'prenez', label: 'Preñez', render: (a) => (!puedePrenar(a.categoria) ? '—' : a.prenada ? 'Preñada' : 'No') },
   { key: 'aprovis', label: 'APROVIS', render: (a) => (a.registradaAprovis ? 'Registrada' : 'No') },
   { key: 'estado', label: 'Estado', render: (a) => a.estado },
 ]
