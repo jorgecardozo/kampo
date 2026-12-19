@@ -1,6 +1,6 @@
 {
   "name": "campo-front",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "Gestión de campo: gastos y ganadería",
   "scripts": {
     "dev": "node scripts/gen-version.js && next dev",
