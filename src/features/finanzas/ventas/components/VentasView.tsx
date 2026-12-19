@@ -16,6 +16,8 @@ import { formatCurrency, formatDate } from '@features/shared/lib/format'
 import { AreaVenta, Venta, fetchVentasArchivedPage, fetchVentasPage } from '../ventas.api'
 import { usePurgeVenta, useRestoreVenta } from '../useVentas'
 import VentaFormDrawer from './VentaFormDrawer'
+import { resumenCobro } from '../cobros'
+import { toLocalISODate } from '@features/shared/lib/format'
 
 const PAGE_SIZE = 15
 const areaLabel = (a: AreaVenta) => (a === 'ganaderia' ? 'Ganadería' : 'Campo')
@@ -27,6 +29,27 @@ const baseColumns: Column<Venta>[] = [
   { key: 'animales', label: 'Animales', render: (v) => (v.animalesCount ? `${v.animalesCount} cab.` : '-') },
   { key: 'detalle', label: 'Detalle', truncate: true, render: (v) => v.detalle || '-' },
   { key: 'monto', label: 'Monto', className: 'font-semibold', render: (v) => formatCurrency(v.monto) },
+  {
+    key: 'cobro',
+    label: 'Cobro',
+    render: (v) => {
+      const r = resumenCobro(v.cobros, toLocalISODate(new Date()))
+      if (r.estado === 'contado') return <span className="text-gray-400">Contado</span>
+      if (r.estado === 'cobrado') return <Badge tone="green">Cobrado</Badge>
+      return (
+        <span className="inline-flex flex-col">
+          <Badge tone={r.estado === 'vencido' ? 'red' : 'amber'}>
+            {r.estado === 'vencido' ? 'Vencido' : 'Falta'} {formatCurrency(r.pendiente)}
+          </Badge>
+          {r.proximo && (
+            <span className="mt-0.5 text-[11px] text-gray-400">
+              {formatCurrency(r.proximo.monto)} el {formatDate(r.proximo.vencimiento)}
+            </span>
+          )}
+        </span>
+      )
+    },
+  },
 ]
 
 export const VentasView = () => {

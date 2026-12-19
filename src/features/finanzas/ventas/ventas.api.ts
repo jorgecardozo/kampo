@@ -2,6 +2,7 @@ import { supabase } from 'lib/supabase'
 import { getCampoActual } from 'lib/campoActual'
 import { type Page } from '@features/shared/lib/pagination'
 import type { PesajeModo, PrecioModo, PrecioVentaConfig } from './precioVenta'
+import type { Cobro } from './cobros'
 
 export type AreaVenta = 'campo' | 'ganaderia'
 
@@ -27,6 +28,7 @@ export type Venta = {
   // Cómo se fijó el precio (ventas de ganado cargadas desde la v1.7; antes: undefined).
   precioConfig?: PrecioVentaConfig
   montoBruto?: number // antes de comisión
+  cobros?: Cobro[] // cuotas; vacío = contado
 }
 
 export type VentasFilters = { search?: string; area?: string; dateFrom?: string; dateTo?: string }
@@ -41,6 +43,7 @@ export type VentaInput = {
   animales?: VentaAnimalLine[]
   precioConfig?: PrecioVentaConfig
   montoBruto?: number
+  cobros?: Cobro[]
 }
 
 type Row = Record<string, any>
@@ -63,9 +66,22 @@ const toVenta = (r: Row): Venta => ({
       }
     : undefined,
   montoBruto: r.monto_bruto != null ? Number(r.monto_bruto) : undefined,
+  cobros: Array.isArray(r.venta_cobros)
+    ? r.venta_cobros
+        .slice()
+        .sort((a: Row, b: Row) => (a.orden ?? 0) - (b.orden ?? 0))
+        .map((c: Row) => ({
+          id: c.id,
+          porcentaje: Number(c.porcentaje ?? 0),
+          monto: Number(c.monto ?? 0),
+          vencimiento: c.vencimiento,
+          cobrado: !!c.cobrado,
+          fechaCobro: c.fecha_cobro ?? undefined,
+        }))
+    : undefined,
 })
 
-const SELECT = '*, venta_animales(id)'
+const SELECT = '*, venta_animales(id), venta_cobros(*)'
 
 const applyFilters = (q: any, f: VentasFilters) => {
   const campo = getCampoActual()
@@ -124,6 +140,24 @@ const ventaRow = (input: VentaInput): Row => {
     comision_pct: c ? Number(c.comisionPct) || 0 : 0,
     monto_bruto: input.montoBruto ?? null,
   }
+}
+
+// Reemplaza las cuotas de la venta (sin cuotas = contado).
+const guardarCobros = async (ventaId: string, cobros: Cobro[] | undefined) => {
+  const { error: delError } = await supabase.from('venta_cobros').delete().eq('venta_id', ventaId)
+  if (delError) throw delError
+  if (!cobros?.length) return
+  const rows = cobros.map((c, i) => ({
+    venta_id: ventaId,
+    orden: i + 1,
+    porcentaje: c.porcentaje,
+    monto: c.monto,
+    vencimiento: c.vencimiento,
+    cobrado: c.cobrado,
+    fecha_cobro: c.cobrado ? c.fechaCobro || null : null,
+  }))
+  const { error } = await supabase.from('venta_cobros').insert(rows)
+  if (error) throw error
 }
 
 // ----- Queries ---------------------------------------------------------------
@@ -197,6 +231,7 @@ export const createVenta = async (input: VentaInput): Promise<Venta> => {
   const { data, error } = await supabase.from('ventas').insert(row).select().single()
   if (error) throw error
   await insertLineas(data.id, input.animales ?? [])
+  await guardarCobros(data.id, input.cobros)
   return toVenta(data)
 }
 
@@ -209,6 +244,7 @@ export const updateVenta = async (id: string, input: VentaInput): Promise<Venta>
   const { data, error } = await supabase.from('ventas').update(ventaRow(input)).eq('id', id).select().single()
   if (error) throw error
   await insertLineas(id, input.animales ?? [])
+  await guardarCobros(id, input.cobros)
   return toVenta(data)
 }
 

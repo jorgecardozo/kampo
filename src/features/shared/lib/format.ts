@@ -7,14 +7,26 @@ export const formatCurrency = (value: number): string =>
     maximumFractionDigits: 0,
   }).format(value || 0)
 
+// "yyyy-mm-dd" (fecha sin hora) se interpreta como fecha local: new Date() la
+// toma como medianoche UTC y en Argentina (UTC-3) mostraba el día anterior.
+const SOLO_FECHA = /^\d{4}-\d{2}-\d{2}$/
+const parseFecha = (s: string): Date => {
+  if (!SOLO_FECHA.test(s)) return new Date(s)
+  const [y, m, d] = s.split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
+
 export const formatDate = (date: string | Date | null | undefined): string => {
   if (!date) return '-'
-  const d = typeof date === 'string' ? new Date(date) : date
+  const d = typeof date === 'string' ? parseFecha(date) : date
   if (isNaN(d.getTime())) return '-'
   return new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(d)
 }
 
-export const toISODate = (date: Date): string => date.toISOString().split('T')[0]
+// yyyy-mm-dd en la zona local (toISOString usa UTC: de noche en Argentina daba
+// la fecha de mañana).
+export const toISODate = (date: Date): string =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 
 // Fecha en formato yyyy-mm-dd usando la zona local (evita corrimiento de día
 // que produce toISOString en husos horarios negativos). Útil para límites de filtros.
@@ -35,7 +47,7 @@ export const addMonths = (date: Date, months: number): Date => {
 
 // Diferencia en días enteros entre hoy y una fecha objetivo (negativo = vencido).
 export const daysUntil = (date: string | Date): number => {
-  const target = typeof date === 'string' ? new Date(date) : date
+  const target = typeof date === 'string' ? parseFecha(date) : new Date(date)
   const today = new Date()
   today.setHours(0, 0, 0, 0)
   target.setHours(0, 0, 0, 0)

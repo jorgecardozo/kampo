@@ -8,7 +8,7 @@ import { Field, inputClass } from '@features/shared/ui/FormModal'
 import { DecimalInput } from '@features/shared/ui/DecimalInput'
 import FilterSelect from '@features/shared/ui/FilterSelect'
 import { SearchInput } from '@features/shared/ui/primitives'
-import { formatCurrency, toISODate } from '@features/shared/lib/format'
+import { formatCurrency, formatDate, toISODate } from '@features/shared/lib/format'
 import { useAnimales } from '@features/ganaderia/animales/useAnimales'
 import { useDuenos } from '@features/ganaderia/duenos/useDuenos'
 import { usePrecios, useSavePrecios } from '@features/ganaderia/precios/usePrecios'
@@ -17,6 +17,7 @@ import type { Animal, CategoriaAnimal } from '@features/ganaderia/shared/types'
 import { AreaVenta, Venta, VentaAnimalLine, VentaInput, fetchVentaAnimales } from '../ventas.api'
 import { useArchiveVenta, useCreateVenta, useUpdateVenta } from '../useVentas'
 import { type PesajeModo, type PrecioModo, calcularPrecioVenta } from '../precioVenta'
+import { type CuotaForm, calcularCobros, diasEntre, porcentajesEfectivos, validarCuotas } from '../cobros'
 
 type Props = {
   open: boolean
@@ -109,6 +110,8 @@ export const VentaFormDrawer = ({ open, onClose, initial, items, onNavigate }: P
   const [comision, setComision] = useState(0)
   const [actualizarRef, setActualizarRef] = useState(false)
   const { mutateAsync: savePrecios } = useSavePrecios()
+  // Cuotas de cobro (vacío = contado).
+  const [cuotas, setCuotas] = useState<CuotaForm[]>([])
 
   const { data: animales } = useAnimales({ estado: 'Activo' })
   const { data: duenos } = useDuenos()
@@ -160,6 +163,14 @@ export const VentaFormDrawer = ({ open, onClose, initial, items, onNavigate }: P
       setComision(0)
     }
     setActualizarRef(false)
+    setCuotas(
+      (initial?.cobros ?? []).map((c) => ({
+        dias: diasEntre(initial!.fecha, c.vencimiento),
+        porcentaje: c.porcentaje,
+        cobrado: c.cobrado,
+        fechaCobro: c.fechaCobro,
+      }))
+    )
     setSearch('')
     setFPotrero('')
     setFCategoria('')
@@ -254,7 +265,29 @@ export const VentaFormDrawer = ({ open, onClose, initial, items, onNavigate }: P
   const setLine = (animalId: string, k: 'pesoKg' | 'precioKg', v: any) =>
     setLines((prev) => prev.map((l) => (l.animalId === animalId ? { ...l, [k]: v } : l)))
 
+  // Total a cobrar según el tipo de venta (para repartir en cuotas).
+  const totalACobrar = mode === 'animales' ? total : Number(monto) || 0
+  const cobrosCalculados = useMemo(() => calcularCobros(totalACobrar, fecha, cuotas), [totalACobrar, fecha, cuotas])
+  const pctsCuotas = porcentajesEfectivos(cuotas)
+  const setCuota = (i: number, patch: Partial<CuotaForm>) =>
+    setCuotas((prev) => prev.map((c, j) => (j === i ? { ...c, ...patch } : c)))
+  const agregarCuota = () =>
+    setCuotas((prev) => {
+      // La nueva pasa a ser "el resto": la que era última queda con su % actual.
+      const pcts = porcentajesEfectivos(prev)
+      const fijadas = prev.map((c, i) => ({ ...c, porcentaje: pcts[i] / (i === prev.length - 1 ? 2 : 1) }))
+      const ultimoDia = prev.length ? Number(prev[prev.length - 1].dias) || 0 : 0
+      return [...fijadas, { dias: ultimoDia + 15, porcentaje: 0, cobrado: false }]
+    })
+  const quitarCuota = (i: number) => setCuotas((prev) => prev.filter((_, j) => j !== i))
+
   const handleSubmit = async () => {
+    const errorCuotas = validarCuotas(cuotas)
+    if (errorCuotas) {
+      toast.error(errorCuotas, { theme: 'colored' })
+      return
+    }
+    const cobros = cobrosCalculados.map((c) => ({ ...c, fechaCobro: c.cobrado ? c.fechaCobro || toISODate(new Date()) : undefined }))
     let input: VentaInput
     if (mode === 'animales') {
       if (lines.length === 0) {
@@ -285,13 +318,14 @@ export const VentaFormDrawer = ({ open, onClose, initial, items, onNavigate }: P
           const c = porId.get(l.animalId)!
           return { ...l, pesoKg: c.pesoKg, precioKg: c.precioKg, subtotal: c.subtotal }
         }),
+        cobros,
       }
     } else {
       if (!concepto.trim()) {
         toast.error('El concepto es obligatorio', { theme: 'colored' })
         return
       }
-      input = { fecha, area, concepto: concepto.trim(), monto: Number(monto) || 0, detalle }
+      input = { fecha, area, concepto: concepto.trim(), monto: Number(monto) || 0, detalle, cobros }
     }
     try {
       if (isEdit) {
@@ -604,6 +638,97 @@ export const VentaFormDrawer = ({ open, onClose, initial, items, onNavigate }: P
           </p>
         </div>
       )}
+      {/* Forma de cobro: contado o en cuotas (ej: 30% a 15 días y el resto a 30). */}
+      <div className="md:col-span-2 space-y-2">
+        <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200">Forma de cobro</h3>
+        <Segmented
+          label="¿Cómo te pagan?"
+          value={cuotas.length ? 'cuotas' : 'contado'}
+          onChange={(v) =>
+            setCuotas(
+              v === 'cuotas'
+                ? [
+                    { dias: 15, porcentaje: 30, cobrado: false },
+                    { dias: 30, porcentaje: 0, cobrado: false },
+                  ]
+                : []
+            )
+          }
+          options={[
+            { value: 'contado', label: 'Contado' },
+            { value: 'cuotas', label: 'En cuotas / a plazo' },
+          ]}
+        />
+        {cuotas.length > 0 && (
+          <div className="space-y-2 rounded-lg border border-gray-200 dark:border-gray-700 p-3">
+            {cuotas.map((c, i) => {
+              const ultima = i === cuotas.length - 1
+              const calc = cobrosCalculados[i]
+              return (
+                <div key={i} className="rounded-lg bg-slate-50 dark:bg-gray-700/40 p-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-gray-600 dark:text-gray-300">Cuota {i + 1}</span>
+                    {cuotas.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => quitarCuota(i)}
+                        className="rounded-md p-1 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/30"
+                        title="Quitar cuota"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
+                  <div className="mt-1 grid grid-cols-2 gap-2">
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[11px] text-gray-500 dark:text-gray-400">A los (días)</span>
+                      <DecimalInput
+                        className={`${inputClass} py-1`}
+                        value={c.dias}
+                        onChange={(v) => setCuota(i, { dias: Math.round(v) })}
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[11px] text-gray-500 dark:text-gray-400">{ultima ? 'Porcentaje (el resto)' : 'Porcentaje (%)'}</span>
+                      {ultima ? (
+                        <input className={`${inputClass} py-1 opacity-70`} value={`${pctsCuotas[i]}%`} disabled />
+                      ) : (
+                        <DecimalInput
+                          className={`${inputClass} py-1`}
+                          value={c.porcentaje}
+                          onChange={(v) => setCuota(i, { porcentaje: v })}
+                        />
+                      )}
+                    </label>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <span className="text-gray-600 dark:text-gray-300">
+                      <b>{formatCurrency(calc?.monto ?? 0)}</b> · vence {formatDate(calc?.vencimiento)}
+                    </span>
+                    <label className="flex items-center gap-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={c.cobrado}
+                        onChange={(e) =>
+                          setCuota(i, { cobrado: e.target.checked, fechaCobro: e.target.checked ? toISODate(new Date()) : undefined })
+                        }
+                        className="h-4 w-4 accent-emerald-600"
+                      />
+                      Cobrada{c.cobrado && c.fechaCobro ? ` el ${formatDate(c.fechaCobro)}` : ''}
+                    </label>
+                  </div>
+                </div>
+              )
+            })}
+            <button type="button" onClick={agregarCuota} className="text-sm font-medium text-main-600 hover:text-main-700">
+              + Agregar cuota
+            </button>
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              Los montos salen del % del total: si después corregís el desbaste o la comisión, se recalculan solos.
+            </p>
+          </div>
+        )}
+      </div>
     </Drawer>
   )
 }
