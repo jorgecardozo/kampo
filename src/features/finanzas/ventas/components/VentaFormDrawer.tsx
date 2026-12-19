@@ -11,11 +11,12 @@ import { SearchInput } from '@features/shared/ui/primitives'
 import { formatCurrency, toISODate } from '@features/shared/lib/format'
 import { useAnimales } from '@features/ganaderia/animales/useAnimales'
 import { useDuenos } from '@features/ganaderia/duenos/useDuenos'
-import { usePrecios } from '@features/ganaderia/precios/usePrecios'
+import { usePrecios, useSavePrecios } from '@features/ganaderia/precios/usePrecios'
 import { CATEGORIAS, POTREROS } from '@features/ganaderia/shared/constants'
-import type { Animal } from '@features/ganaderia/shared/types'
+import type { Animal, CategoriaAnimal } from '@features/ganaderia/shared/types'
 import { AreaVenta, Venta, VentaAnimalLine, VentaInput, fetchVentaAnimales } from '../ventas.api'
 import { useArchiveVenta, useCreateVenta, useUpdateVenta } from '../useVentas'
+import { type PesajeModo, type PrecioModo, calcularPrecioVenta } from '../precioVenta'
 
 type Props = {
   open: boolean
@@ -40,6 +41,48 @@ const animalLabel = (a: { caravana?: string; nombre?: string; id?: string; anima
 const animalDetalle = (a: Animal) =>
   [a.categoria, a.raza, a.color, a.potrero, a.dueno, `${a.pesoKg}kg`].filter(Boolean).join(' · ')
 
+const formatKg = (kg: number) =>
+  `${new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1 }).format(kg || 0)} kg`
+
+// Fila del resumen de la cuenta.
+const Fila = ({ label, value }: { label: string; value: string }) => (
+  <div className="flex items-center justify-between gap-2">
+    <dt className="text-gray-500 dark:text-gray-400">{label}</dt>
+    <dd className="font-medium text-gray-700 dark:text-gray-200">{value}</dd>
+  </div>
+)
+
+// Botones de opción única (ej: Por kilo / Por cabeza / Monto total).
+const Segmented = ({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string
+  value: string
+  onChange: (v: string) => void
+  options: { value: string; label: string }[]
+}) => (
+  <div>
+    <span className="mb-1 block text-xs font-medium text-gray-500 dark:text-gray-400">{label}</span>
+    <div className="flex w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 p-1">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          onClick={() => onChange(o.value)}
+          className={`flex-1 rounded-md px-2 py-1.5 text-xs sm:text-sm font-semibold transition-colors ${
+            value === o.value ? 'bg-main-600 text-white shadow-sm' : 'text-gray-500 dark:text-gray-300 hover:text-gray-700'
+          }`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  </div>
+)
+
 export const VentaFormDrawer = ({ open, onClose, initial, items, onNavigate }: Props) => {
   const isEdit = !!initial
   const idx = items && initial ? items.findIndex((x) => x.id === initial.id) : -1
@@ -57,6 +100,15 @@ export const VentaFormDrawer = ({ open, onClose, initial, items, onNavigate }: P
   const [fPotrero, setFPotrero] = useState('')
   const [fCategoria, setFCategoria] = useState('')
   const [fDueno, setFDueno] = useState('')
+  // Precio de la venta (lo pactado ese día; el precio general es solo referencia).
+  const [precioModo, setPrecioModo] = useState<PrecioModo>('kilo')
+  const [pesajeModo, setPesajeModo] = useState<PesajeModo>('tropa')
+  const [precio, setPrecio] = useState(0)
+  const [pesoBalanza, setPesoBalanza] = useState(0)
+  const [desbaste, setDesbaste] = useState(0)
+  const [comision, setComision] = useState(0)
+  const [actualizarRef, setActualizarRef] = useState(false)
+  const { mutateAsync: savePrecios } = useSavePrecios()
 
   const { data: animales } = useAnimales({ estado: 'Activo' })
   const { data: duenos } = useDuenos()
@@ -85,6 +137,13 @@ export const VentaFormDrawer = ({ open, onClose, initial, items, onNavigate }: P
       setMonto(initial.monto)
       setDetalle(initial.detalle ?? '')
       setLines([])
+      const c = initial.precioConfig
+      setPrecioModo(c?.precioModo ?? 'kilo')
+      setPesajeModo(c?.pesajeModo ?? 'individual')
+      setPrecio(c?.precio ?? 0)
+      setPesoBalanza(c?.pesoBalanzaKg ?? 0)
+      setDesbaste(c?.desbastePct ?? 0)
+      setComision(c?.comisionPct ?? 0)
     } else {
       setMode('animales')
       setFecha(toISODate(new Date()))
@@ -93,7 +152,14 @@ export const VentaFormDrawer = ({ open, onClose, initial, items, onNavigate }: P
       setMonto(0)
       setDetalle('')
       setLines([])
+      setPrecioModo('kilo')
+      setPesajeModo('tropa')
+      setPrecio(0)
+      setPesoBalanza(0)
+      setDesbaste(0)
+      setComision(0)
     }
+    setActualizarRef(false)
     setSearch('')
     setFPotrero('')
     setFCategoria('')
@@ -101,14 +167,38 @@ export const VentaFormDrawer = ({ open, onClose, initial, items, onNavigate }: P
   }, [open, initial])
 
   // Cuando llegan las líneas existentes (edición de venta de ganado), precargar.
+  // En el form, pesoKg de cada línea es el peso de BALANZA (antes de desbaste);
+  // en la base se guarda el vendido (neto), así que se vuelve a llevar a bruto.
   useEffect(() => {
-    if (lineasExistentes) setLines(lineasExistentes)
-  }, [lineasExistentes])
+    if (!lineasExistentes) return
+    const c = initial?.precioConfig
+    const factor = 1 - (c?.desbastePct ?? 0) / 100
+    setLines(lineasExistentes.map((l) => ({ ...l, pesoKg: factor > 0 ? Math.round((l.pesoKg / factor) * 100) / 100 : l.pesoKg })))
+    // Ventas anteriores (precio por animal): se toma el precio/kg de la primera línea.
+    if (!c && lineasExistentes.length) setPrecio(lineasExistentes[0].precioKg)
+  }, [lineasExistentes, initial])
 
-  const total = useMemo(
-    () => lines.reduce((s, l) => s + (Number(l.pesoKg) || 0) * (Number(l.precioKg) || 0), 0),
+  const calculo = useMemo(
+    () =>
+      calcularPrecioVenta(
+        { precioModo, pesajeModo, precio, pesoBalanzaKg: pesoBalanza, desbastePct: desbaste, comisionPct: comision },
+        lines.map((l) => ({ animalId: l.animalId, pesoBalanzaKg: Number(l.pesoKg) || 0 }))
+      ),
+    [precioModo, pesajeModo, precio, pesoBalanza, desbaste, comision, lines]
+  )
+  const total = calculo.neto
+  // Peso que tienen cargado los animales elegidos (ayuda para la balanza).
+  const pesoCargado = useMemo(() => lines.reduce((s, l) => s + (Number(l.pesoKg) || 0), 0), [lines])
+  const categoriasVendidas = useMemo(
+    () => Array.from(new Set(lines.map((l) => l.categoria).filter(Boolean))) as CategoriaAnimal[],
     [lines]
   )
+  // Precio de referencia (Precios) para sugerir el precio/kg al elegir animales.
+  const precioReferencia = categoriasVendidas.length === 1 ? precioDe(categoriasVendidas[0]) : 0
+  useEffect(() => {
+    if (!isEdit && precioModo === 'kilo' && precio === 0 && precioReferencia > 0) setPrecio(precioReferencia)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [precioReferencia])
 
   const selectedIds = useMemo(() => new Set(lines.map((l) => l.animalId)), [lines])
 
@@ -171,13 +261,30 @@ export const VentaFormDrawer = ({ open, onClose, initial, items, onNavigate }: P
         toast.error('Agregá al menos un animal', { theme: 'colored' })
         return
       }
+      if (!(precio > 0)) {
+        toast.error(
+          precioModo === 'kilo' ? 'Poné el precio por kilo de la venta' : precioModo === 'cabeza' ? 'Poné el precio por cabeza' : 'Poné el monto total de la venta',
+          { theme: 'colored' }
+        )
+        return
+      }
+      if (precioModo === 'kilo' && !(calculo.pesoNetoKg > 0)) {
+        toast.error(pesajeModo === 'tropa' ? 'Poné los kilos de la balanza' : 'Poné el peso de cada animal', { theme: 'colored' })
+        return
+      }
+      const porId = new Map(calculo.lineas.map((l) => [l.animalId, l]))
       input = {
         fecha,
         area: 'ganaderia',
         concepto: concepto.trim() || `Venta de ${lines.length} animal(es)`,
-        monto: total,
+        monto: calculo.neto,
+        montoBruto: calculo.bruto,
         detalle,
-        animales: lines.map((l) => ({ ...l, pesoKg: Number(l.pesoKg) || 0, precioKg: Number(l.precioKg) || 0 })),
+        precioConfig: { precioModo, pesajeModo, precio, pesoBalanzaKg: calculo.pesoBalanzaKg, desbastePct: desbaste, comisionPct: comision },
+        animales: lines.map((l) => {
+          const c = porId.get(l.animalId)!
+          return { ...l, pesoKg: c.pesoKg, precioKg: c.precioKg, subtotal: c.subtotal }
+        }),
       }
     } else {
       if (!concepto.trim()) {
@@ -196,6 +303,16 @@ export const VentaFormDrawer = ({ open, onClose, initial, items, onNavigate }: P
           mode === 'animales' ? `Venta registrada · ${lines.length} animal(es) marcados como Vendido` : 'Venta registrada',
           { theme: 'colored' }
         )
+      }
+      if (mode === 'animales' && actualizarRef && precioModo === 'kilo' && categoriasVendidas.length) {
+        // El precio de referencia (capital de ganado) pasa a ser el de esta venta.
+        const nuevos = new Map<CategoriaAnimal, number>((precios ?? []).map((p) => [p.categoria, p.precioKg]))
+        categoriasVendidas.forEach((c) => nuevos.set(c, precio))
+        try {
+          await savePrecios(Array.from(nuevos, ([categoria, precioKg]) => ({ categoria, precioKg })))
+        } catch {
+          toast.error('La venta se guardó, pero no se pudo actualizar el precio de referencia', { theme: 'colored' })
+        }
       }
       onClose()
     } catch {
@@ -351,51 +468,91 @@ export const VentaFormDrawer = ({ open, onClose, initial, items, onNavigate }: P
             </div>
           </div>
 
-          {/* Precios de los animales elegidos */}
-          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200">
-            Precio de los {lines.length} animal(es) vendidos
-          </h3>
+          {/* Precio de la venta: lo pactado ese día (no el precio general). */}
+          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200">Precio de esta venta</h3>
           {lines.length === 0 ? (
             <p className="rounded-lg border border-dashed border-gray-300 dark:border-gray-700 py-8 text-center text-sm text-gray-400">
-              Marcá arriba los animales que estás vendiendo. El precio sale del peso × precio/kg (editable).
+              Marcá arriba los animales que estás vendiendo y después cargá el precio que te pagaron.
             </p>
           ) : (
-            <div className="overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700">
-              <table className="w-full text-sm">
-                <thead className="bg-slate-100 dark:bg-gray-700/50 text-left text-xs uppercase text-gray-500 dark:text-gray-300">
-                  <tr>
-                    <th className="px-3 py-2">Animal</th>
-                    <th className="px-3 py-2 w-28">Peso (kg)</th>
-                    <th className="px-3 py-2 w-32">Precio/kg</th>
-                    <th className="px-3 py-2 w-32 text-right">Subtotal</th>
-                    <th className="px-2 py-2 w-10" />
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100 dark:divide-gray-700/60">
-                  {lines.map((l) => (
-                    <tr key={l.animalId} className="bg-white dark:bg-gray-800">
-                      <td className="px-3 py-2">
-                        <span className="font-semibold text-gray-800 dark:text-white">{animalLabel(l)}</span>
-                        <span className="ml-1 text-xs text-gray-400">{l.categoria}</span>
-                      </td>
-                      <td className="px-3 py-2">
-                        <DecimalInput
-                          className={`${inputClass} py-1`}
-                          value={l.pesoKg}
-                          onChange={(v) => setLine(l.animalId, 'pesoKg', v)}
-                        />
-                      </td>
-                      <td className="px-3 py-2">
-                        <DecimalInput
-                          className={`${inputClass} py-1`}
-                          value={l.precioKg}
-                          onChange={(v) => setLine(l.animalId, 'precioKg', v)}
-                        />
-                      </td>
-                      <td className="px-3 py-2 text-right font-medium text-gray-700 dark:text-gray-200">
-                        {formatCurrency((Number(l.pesoKg) || 0) * (Number(l.precioKg) || 0))}
-                      </td>
-                      <td className="px-2 py-2 text-center">
+            <div className="space-y-3 rounded-lg border border-gray-200 dark:border-gray-700 p-3">
+              <Segmented
+                label="¿Cómo se vendió?"
+                value={precioModo}
+                onChange={(v) => setPrecioModo(v as PrecioModo)}
+                options={[
+                  { value: 'kilo', label: 'Por kilo' },
+                  { value: 'cabeza', label: 'Por cabeza' },
+                  { value: 'total', label: 'Monto total' },
+                ]}
+              />
+              <Segmented
+                label="¿Cómo se pesaron?"
+                value={pesajeModo}
+                onChange={(v) => setPesajeModo(v as PesajeModo)}
+                options={[
+                  { value: 'tropa', label: 'Todos juntos (balanza)' },
+                  { value: 'individual', label: 'Cada uno' },
+                ]}
+              />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {pesajeModo === 'tropa' && (
+                  <Field label="Kilos de la balanza (todos juntos)">
+                    <DecimalInput className={inputClass} value={pesoBalanza} onChange={setPesoBalanza} placeholder="Ej: 1660" />
+                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                      Se divide por los {lines.length} animales
+                      {pesoBalanza > 0 && ` · ${formatKg(pesoBalanza / lines.length)} c/u`}.
+                      {pesoCargado > 0 && ` Peso cargado en la app: ${formatKg(pesoCargado)}.`}
+                    </p>
+                  </Field>
+                )}
+                <Field
+                  label={
+                    precioModo === 'kilo' ? 'Precio por kilo ($/kg)' : precioModo === 'cabeza' ? 'Precio por cabeza ($)' : 'Total de la liquidación ($)'
+                  }
+                >
+                  <DecimalInput className={inputClass} value={precio} onChange={setPrecio} />
+                  {precioModo === 'kilo' && precioReferencia > 0 && (
+                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                      Precio de referencia: {formatCurrency(precioReferencia)}/kg. Poné el que te pagaron.
+                    </p>
+                  )}
+                </Field>
+                <Field label="Desbaste (%)">
+                  <DecimalInput className={inputClass} value={desbaste} onChange={setDesbaste} placeholder="Ej: 3" />
+                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Kilos que se descuentan de la balanza.</p>
+                </Field>
+                <Field label="Comisión (%)">
+                  <DecimalInput className={inputClass} value={comision} onChange={setComision} placeholder="0 si no hay" />
+                </Field>
+              </div>
+
+              {/* Detalle por animal: en pesaje individual se carga el peso de cada uno. */}
+              <details open={pesajeModo === 'individual'} className="rounded-lg border border-gray-200 dark:border-gray-700">
+                <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-gray-700 dark:text-gray-200">
+                  {pesajeModo === 'individual' ? 'Peso de cada animal' : `Ver los ${lines.length} animales`}
+                </summary>
+                <ul className="divide-y divide-gray-100 dark:divide-gray-700/60">
+                  {lines.map((l) => {
+                    const c = calculo.lineas.find((x) => x.animalId === l.animalId)
+                    return (
+                      <li key={l.animalId} className="flex items-center gap-2 px-3 py-2 text-sm">
+                        <div className="min-w-0 flex-1">
+                          <span className="font-semibold text-gray-800 dark:text-white">{animalLabel(l)}</span>
+                          <span className="ml-1 text-xs text-gray-400">{l.categoria}</span>
+                          <div className="text-xs text-gray-500 dark:text-gray-400">
+                            {formatKg(c?.pesoKg ?? 0)} vendidos · {formatCurrency(c?.subtotal ?? 0)}
+                          </div>
+                        </div>
+                        {pesajeModo === 'individual' && (
+                          <DecimalInput
+                            aria-label={`Peso de ${animalLabel(l)}`}
+                            className={`${inputClass} w-24 py-1`}
+                            value={l.pesoKg}
+                            onChange={(v) => setLine(l.animalId, 'pesoKg', v)}
+                          />
+                        )}
                         <button
                           type="button"
                           onClick={() => removeLine(l.animalId)}
@@ -404,22 +561,42 @@ export const VentaFormDrawer = ({ open, onClose, initial, items, onNavigate }: P
                         >
                           <Trash2 size={15} />
                         </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr className="bg-slate-50 dark:bg-gray-700/40">
-                    <td className="px-3 py-2 font-semibold text-gray-700 dark:text-gray-200" colSpan={3}>
-                      Total
-                    </td>
-                    <td className="px-3 py-2 text-right text-base font-bold text-emerald-600 dark:text-emerald-400">
-                      {formatCurrency(total)}
-                    </td>
-                    <td />
-                  </tr>
-                </tfoot>
-              </table>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </details>
+
+              {/* Resumen de la cuenta */}
+              <dl className="space-y-1 rounded-lg bg-slate-50 dark:bg-gray-700/40 p-3 text-sm">
+                <Fila label={`Kilos de balanza (${lines.length} animales)`} value={formatKg(calculo.pesoBalanzaKg)} />
+                {desbaste > 0 && <Fila label={`Desbaste ${desbaste}%`} value={`− ${formatKg(calculo.desbasteKg)}`} />}
+                <Fila label="Kilos vendidos" value={formatKg(calculo.pesoNetoKg)} />
+                {calculo.precioKgPromedio > 0 && precioModo !== 'kilo' && (
+                  <Fila label="Precio por kilo resultante" value={`${formatCurrency(calculo.precioKgPromedio)}/kg`} />
+                )}
+                <Fila label="Total" value={formatCurrency(calculo.bruto)} />
+                {comision > 0 && <Fila label={`Comisión ${comision}%`} value={`− ${formatCurrency(calculo.comision)}`} />}
+                <div className="flex items-center justify-between border-t border-gray-200 dark:border-gray-600 pt-1.5">
+                  <dt className="font-semibold text-gray-700 dark:text-gray-200">A cobrar</dt>
+                  <dd className="text-base font-bold text-emerald-600 dark:text-emerald-400">{formatCurrency(calculo.neto)}</dd>
+                </div>
+              </dl>
+
+              {precioModo === 'kilo' && precio > 0 && categoriasVendidas.length > 0 && (
+                <label className="flex items-start gap-2 text-sm text-gray-600 dark:text-gray-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={actualizarRef}
+                    onChange={(e) => setActualizarRef(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 accent-main-600"
+                  />
+                  <span>
+                    Usar {formatCurrency(precio)}/kg como precio de referencia de {categoriasVendidas.join(', ')} (para el
+                    capital de ganado).
+                  </span>
+                </label>
+              )}
             </div>
           )}
           <p className="mt-2 text-xs text-gray-400">

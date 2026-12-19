@@ -1,6 +1,7 @@
 import { supabase } from 'lib/supabase'
 import { getCampoActual } from 'lib/campoActual'
 import { type Page } from '@features/shared/lib/pagination'
+import type { PesajeModo, PrecioModo, PrecioVentaConfig } from './precioVenta'
 
 export type AreaVenta = 'campo' | 'ganaderia'
 
@@ -10,8 +11,9 @@ export type VentaAnimalLine = {
   caravana?: string
   nombre?: string
   categoria?: string
-  pesoKg: number
+  pesoKg: number // peso vendido (neto de desbaste)
   precioKg: number
+  subtotal?: number // si no viene, peso × precio/kg
 }
 
 export type Venta = {
@@ -22,6 +24,9 @@ export type Venta = {
   monto: number
   detalle?: string
   animalesCount?: number // cantidad de animales vendidos (0 = ingreso genérico)
+  // Cómo se fijó el precio (ventas de ganado cargadas desde la v1.7; antes: undefined).
+  precioConfig?: PrecioVentaConfig
+  montoBruto?: number // antes de comisión
 }
 
 export type VentasFilters = { search?: string; area?: string; dateFrom?: string; dateTo?: string }
@@ -34,6 +39,8 @@ export type VentaInput = {
   monto: number
   detalle?: string
   animales?: VentaAnimalLine[]
+  precioConfig?: PrecioVentaConfig
+  montoBruto?: number
 }
 
 type Row = Record<string, any>
@@ -45,6 +52,17 @@ const toVenta = (r: Row): Venta => ({
   monto: Number(r.monto ?? 0),
   detalle: r.detalle ?? undefined,
   animalesCount: Array.isArray(r.venta_animales) ? r.venta_animales.length : undefined,
+  precioConfig: r.precio_modo
+    ? {
+        precioModo: r.precio_modo as PrecioModo,
+        pesajeModo: (r.pesaje_modo ?? 'individual') as PesajeModo,
+        precio: Number(r.precio_valor ?? 0),
+        pesoBalanzaKg: Number(r.peso_balanza_kg ?? 0),
+        desbastePct: Number(r.desbaste_pct ?? 0),
+        comisionPct: Number(r.comision_pct ?? 0),
+      }
+    : undefined,
+  montoBruto: r.monto_bruto != null ? Number(r.monto_bruto) : undefined,
 })
 
 const SELECT = '*, venta_animales(id)'
@@ -81,26 +99,32 @@ const insertLineas = async (ventaId: string, animales: VentaAnimalLine[]) => {
     animal_id: a.animalId,
     peso_kg: Number(a.pesoKg) || 0,
     precio_kg: Number(a.precioKg) || 0,
-    subtotal: (Number(a.pesoKg) || 0) * (Number(a.precioKg) || 0),
+    subtotal: a.subtotal ?? (Number(a.pesoKg) || 0) * (Number(a.precioKg) || 0),
   }))
   const { error } = await supabase.from('venta_animales').insert(rows)
   if (error) throw error
   await setAnimalesEstado(animales.map((a) => a.animalId), 'Vendido')
 }
 
-// Monto total: si hay animales, es la suma de subtotales; si no, el monto cargado.
-const totalDe = (input: VentaInput): number =>
-  input.animales?.length
-    ? input.animales.reduce((s, a) => s + (Number(a.pesoKg) || 0) * (Number(a.precioKg) || 0), 0)
-    : Number(input.monto) || 0
-
-const ventaRow = (input: VentaInput): Row => ({
-  fecha: input.fecha || null,
-  area: input.area,
-  concepto: input.concepto,
-  monto: totalDe(input),
-  detalle: input.detalle || null,
-})
+// Monto: lo que se cobra. En ventas de ganado lo calcula el formulario
+// (calcularPrecioVenta: neto de comisión); si no, es el monto cargado.
+const ventaRow = (input: VentaInput): Row => {
+  const c = input.precioConfig
+  return {
+    fecha: input.fecha || null,
+    area: input.area,
+    concepto: input.concepto,
+    monto: Number(input.monto) || 0,
+    detalle: input.detalle || null,
+    precio_modo: c?.precioModo ?? null,
+    pesaje_modo: c?.pesajeModo ?? null,
+    precio_valor: c ? Number(c.precio) || 0 : null,
+    peso_balanza_kg: c ? Number(c.pesoBalanzaKg) || 0 : null,
+    desbaste_pct: c ? Number(c.desbastePct) || 0 : 0,
+    comision_pct: c ? Number(c.comisionPct) || 0 : 0,
+    monto_bruto: input.montoBruto ?? null,
+  }
+}
 
 // ----- Queries ---------------------------------------------------------------
 export const fetchVentas = async (f: VentasFilters = {}): Promise<Venta[]> => {
@@ -151,7 +175,7 @@ export const fetchVentasArchivedPage = async (
 export const fetchVentaAnimales = async (ventaId: string): Promise<VentaAnimalLine[]> => {
   const { data, error } = await supabase
     .from('venta_animales')
-    .select('animal_id, peso_kg, precio_kg, animales(caravana, nombre, categoria)')
+    .select('animal_id, peso_kg, precio_kg, subtotal, animales(caravana, nombre, categoria)')
     .eq('venta_id', ventaId)
   if (error) throw error
   return (data ?? []).map((r: any) => ({
@@ -161,6 +185,7 @@ export const fetchVentaAnimales = async (ventaId: string): Promise<VentaAnimalLi
     categoria: r.animales?.categoria ?? '',
     pesoKg: Number(r.peso_kg ?? 0),
     precioKg: Number(r.precio_kg ?? 0),
+    subtotal: Number(r.subtotal ?? 0),
   }))
 }
 
