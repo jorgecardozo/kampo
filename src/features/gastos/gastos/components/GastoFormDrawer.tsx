@@ -3,13 +3,14 @@ import { toast } from 'react-toastify'
 import { Drawer } from '@features/shared/ui/Drawer'
 import { ArchiveButton } from '@features/shared/ui/trash'
 import { Field, inputClass } from '@features/shared/ui/FormModal'
+import { DecimalInput } from '@features/shared/ui/DecimalInput'
 import FilterSelect from '@features/shared/ui/FilterSelect'
 import { formatDate, toISODate } from '@features/shared/lib/format'
 
 const toOpts = (arr: readonly string[]) => arr.map((v) => ({ value: v, label: v }))
 import { CAMPOS, MEDIOS_PAGO, PROVEEDORES, RESPONSABLES } from '../../shared/constants'
 import type { Gasto } from '../../shared/types'
-import { useCategorias } from '../../categorias/useCategorias'
+import { useCategorias, useCreateCategoriasIniciales } from '../../categorias/useCategorias'
 import { GastoInput } from '../gastos.api'
 import { useArchiveGasto, useCreateGasto, useUpdateGasto } from '../useGastos'
 
@@ -26,7 +27,7 @@ const emptyInput = (): GastoInput => ({
   categoriaId: '',
   descripcion: '',
   monto: 0,
-  proveedor: PROVEEDORES[0],
+  proveedor: '',
   medioPago: MEDIOS_PAGO[0],
   campo: CAMPOS[0],
   responsable: RESPONSABLES[0],
@@ -38,7 +39,18 @@ export const GastoFormDrawer = ({ open, onClose, initial, items, onNavigate }: P
   const canPrev = idx > 0
   const canNext = idx >= 0 && idx < (items?.length ?? 0) - 1
   const [form, setForm] = useState<GastoInput>(emptyInput())
-  const { data: categorias } = useCategorias()
+  const { data: categorias, isLoading: loadingCategorias } = useCategorias()
+  const { mutateAsync: crearIniciales, isPending: creandoIniciales } = useCreateCategoriasIniciales()
+  const sinCategorias = !loadingCategorias && (categorias?.length ?? 0) === 0
+
+  const handleCrearIniciales = async () => {
+    try {
+      await crearIniciales()
+      toast.success('Categorías cargadas · ya podés elegir una', { theme: 'colored' })
+    } catch {
+      toast.error('No se pudieron cargar las categorías', { theme: 'colored' })
+    }
+  }
   const { mutateAsync: create, isPending: creating } = useCreateGasto()
   const { mutateAsync: update, isPending: updating } = useUpdateGasto()
   const { mutateAsync: archive, isPending: archiving } = useArchiveGasto()
@@ -125,18 +137,42 @@ export const GastoFormDrawer = ({ open, onClose, initial, items, onNavigate }: P
           placeholder="Seleccionar…"
           options={(categorias ?? []).map((c) => ({ value: c.id, label: c.nombre }))}
         />
+        {sinCategorias ? (
+          <div className="mt-2 rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-900/20 p-2.5 text-xs text-amber-800 dark:text-amber-200">
+            Todavía no tenés categorías. Las categorías agrupan los gastos (por ejemplo, las
+            caravanas van en <b>Caravanas y trámites</b>).
+            <button
+              type="button"
+              onClick={handleCrearIniciales}
+              disabled={creandoIniciales}
+              className="mt-2 block rounded-md bg-main-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-main-700 disabled:opacity-60"
+            >
+              {creandoIniciales ? 'Cargando…' : 'Cargar categorías sugeridas'}
+            </button>
+          </div>
+        ) : (
+          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            Agrupa el gasto. Las caravanas y pagos a APROVIS / SENASA van en "Caravanas y trámites".
+          </p>
+        )}
       </Field>
       <Field label="Descripción *" full>
         <input className={inputClass} value={form.descripcion} onChange={(e) => set('descripcion', e.target.value)} />
       </Field>
       <Field label="Monto ($)">
-        <input type="number" className={inputClass} value={form.monto} onChange={(e) => set('monto', e.target.value)} />
+        <DecimalInput className={inputClass} value={form.monto} onChange={(v) => set('monto', v)} />
       </Field>
       <Field label="Medio de pago">
         <FilterSelect value={form.medioPago} onChange={(v) => set('medioPago', v)} options={toOpts(MEDIOS_PAGO)} />
       </Field>
       <Field label="Proveedor">
-        <FilterSelect isSearchable value={form.proveedor} onChange={(v) => set('proveedor', v)} options={toOpts(PROVEEDORES)} />
+        <FilterSelect
+          isSearchable
+          value={form.proveedor}
+          onChange={(v) => set('proveedor', v)}
+          placeholder="Sin proveedor"
+          options={[{ value: '', label: 'Sin proveedor' }, ...toOpts(PROVEEDORES)]}
+        />
       </Field>
       <Field label="Campo / Potrero">
         <FilterSelect value={form.campo} onChange={(v) => set('campo', v)} options={toOpts(CAMPOS)} />

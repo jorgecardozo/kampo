@@ -3,6 +3,7 @@ import { toast } from 'react-toastify'
 import PageHeader from '@features/shared/ui/PageHeader'
 import { ModuleScreen, Panel, PrimaryButton, ScrollArea } from '@features/shared/ui/primitives'
 import { inputClass } from '@features/shared/ui/FormModal'
+import { DecimalInput } from '@features/shared/ui/DecimalInput'
 import { formatCurrency } from '@features/shared/lib/format'
 import { CATEGORIAS } from '../../shared/constants'
 import { PrecioKg } from '../precios.api'
@@ -46,11 +47,10 @@ export const PreciosView = () => {
                 <span className="w-40 font-medium text-gray-700 dark:text-gray-200">{p.categoria}</span>
                 <div className="relative flex-1 max-w-xs">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">$</span>
-                  <input
-                    type="number"
+                  <DecimalInput
                     className={`${inputClass} w-full pl-7`}
                     value={p.precioKg}
-                    onChange={(e) => setPrecio(p.categoria, Number(e.target.value))}
+                    onChange={(v) => setPrecio(p.categoria, v)}
                   />
                 </div>
                 <span className="text-sm text-gray-400">/ kg ({formatCurrency(p.precioKg)})</span>

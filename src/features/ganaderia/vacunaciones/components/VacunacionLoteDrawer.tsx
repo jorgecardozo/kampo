@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'react-toastify'
 import { Drawer } from '@features/shared/ui/Drawer'
 import { Field, inputClass } from '@features/shared/ui/FormModal'
+import { DecimalInput } from '@features/shared/ui/DecimalInput'
 import FilterSelect from '@features/shared/ui/FilterSelect'
 import { SearchInput } from '@features/shared/ui/primitives'
 import { addDays, formatDate, toISODate } from '@features/shared/lib/format'
@@ -148,7 +149,7 @@ export const VacunacionLoteDrawer = ({ open, onClose }: Props) => {
         <input className={inputClass} value={form.loteProducto} onChange={(e) => set('loteProducto', e.target.value)} />
       </Field>
       <Field label="Costo por animal ($)">
-        <input type="number" className={inputClass} value={form.costo} onChange={(e) => set('costo', e.target.value)} />
+        <DecimalInput className={inputClass} value={form.costo} onChange={(v) => set('costo', v)} />
       </Field>
 
       {/* Selección de animales */}

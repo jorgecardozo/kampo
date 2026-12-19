@@ -1,6 +1,7 @@
 import { supabase } from 'lib/supabase'
 import { type Page } from '@features/shared/lib/pagination'
 import type { AreaGasto, CategoriaGasto } from '../shared/types'
+import { CATEGORIAS_INICIALES, areaCategoriaInicial } from '../shared/constants'
 
 export type CategoriaConTotal = CategoriaGasto & { totalGastado: number; cantidad: number }
 
@@ -69,6 +70,14 @@ export const createCategoria = async (nombre: string, area: AreaGasto): Promise<
   const { data, error } = await supabase.from('categorias_gasto').insert({ nombre, area }).select().single()
   if (error) throw error
   return toCategoria(data)
+}
+
+// Crea las categorías sugeridas del rubro (para cuentas que todavía no tienen
+// ninguna). cuenta_id lo completa el trigger de la base, como en createCategoria.
+export const createCategoriasIniciales = async (): Promise<void> => {
+  const rows = CATEGORIAS_INICIALES.map((nombre) => ({ nombre, area: areaCategoriaInicial(nombre) }))
+  const { error } = await supabase.from('categorias_gasto').insert(rows)
+  if (error) throw error
 }
 
 export const updateCategoria = async (id: string, nombre: string, area: AreaGasto): Promise<CategoriaGasto> => {

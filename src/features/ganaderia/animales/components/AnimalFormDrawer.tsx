@@ -5,6 +5,7 @@ import { Archive, Plus } from 'lucide-react'
 import { toast } from 'react-toastify'
 import { Drawer } from '@features/shared/ui/Drawer'
 import { Field, inputClass } from '@features/shared/ui/FormModal'
+import { DecimalInput } from '@features/shared/ui/DecimalInput'
 import FilterSelect from '@features/shared/ui/FilterSelect'
 import { EmptyRow, LoadingRow, Table, Td, Th } from '@features/shared/ui/primitives'
 import { formatDate, toISODate } from '@features/shared/lib/format'
@@ -188,7 +189,7 @@ export const AnimalFormDrawer = ({ open, onClose, initial, items, onNavigate }: 
         />
       </Field>
       <Field label="Peso (kg)">
-        <input type="number" className={inputClass} value={form.pesoKg} onChange={(e) => set('pesoKg', e.target.value)} />
+        <DecimalInput className={inputClass} value={form.pesoKg} onChange={(v) => set('pesoKg', v)} placeholder="Ej: 276,6" />
         {!isEdit && !Number(form.pesoKg) && (
           <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
             Si lo dejás en 0, se estima en ~{pesoEstimado(form.categoria)} kg según la categoría. Lo actualizás cuando lo peses.
@@ -222,7 +223,25 @@ export const AnimalFormDrawer = ({ open, onClose, initial, items, onNavigate }: 
         />
       </Field>
       <Field label="Estado">
-        <FilterSelect value={form.estado} onChange={(v) => set('estado', v)} options={toOpts(ESTADOS)} />
+        {initial?.estado === 'Vendido' ? (
+          <>
+            <input className={`${inputClass} opacity-70`} value="Vendido" disabled />
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              Se marcó al registrar la venta. Para cambiarlo, editá o archivá la venta en Ventas.
+            </p>
+          </>
+        ) : (
+          <>
+            <FilterSelect
+              value={form.estado}
+              onChange={(v) => set('estado', v)}
+              options={toOpts(ESTADOS.filter((e) => e !== 'Vendido'))}
+            />
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              "Vendido" se pone solo al registrar la venta en Ventas.
+            </p>
+          </>
+        )}
       </Field>
       {puedePrenar(form.categoria) && (
         <Field label="Preñez">

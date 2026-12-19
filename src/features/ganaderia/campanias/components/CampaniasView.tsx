@@ -25,6 +25,7 @@ import { useListMode } from '@features/shared/hooks/useListMode'
 import { InfiniteFooter, ModeToggle, Pagination } from '@features/shared/ui/ListControls'
 import { Drawer } from '@features/shared/ui/Drawer'
 import { Field, inputClass } from '@features/shared/ui/FormModal'
+import { DecimalInput } from '@features/shared/ui/DecimalInput'
 import FilterSelect from '@features/shared/ui/FilterSelect'
 import { addDays, formatCurrency, formatDate, toISODate } from '@features/shared/lib/format'
 import { useTiposVacuna } from '../../tipos-vacuna/useTiposVacuna'
@@ -288,7 +289,7 @@ const CampaniaEditDrawer = ({ campania, onClose }: { campania: Campania | null; 
         <input className={inputClass} value={form.loteProducto} onChange={(e) => set('loteProducto', e.target.value)} />
       </Field>
       <Field label="Costo por animal ($)">
-        <input type="number" className={inputClass} value={form.costo} onChange={(e) => set('costo', e.target.value)} />
+        <DecimalInput className={inputClass} value={form.costo} onChange={(v) => set('costo', v)} />
       </Field>
 
       <div className="md:col-span-2 mt-2">

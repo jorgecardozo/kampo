@@ -5,6 +5,7 @@ import { Trash2 } from 'lucide-react'
 import { Drawer } from '@features/shared/ui/Drawer'
 import { ArchiveButton } from '@features/shared/ui/trash'
 import { Field, inputClass } from '@features/shared/ui/FormModal'
+import { DecimalInput } from '@features/shared/ui/DecimalInput'
 import FilterSelect from '@features/shared/ui/FilterSelect'
 import { SearchInput } from '@features/shared/ui/primitives'
 import { formatCurrency, toISODate } from '@features/shared/lib/format'
@@ -279,7 +280,7 @@ export const VentaFormDrawer = ({ open, onClose, initial, items, onNavigate }: P
 
       {mode === 'otro' && (
         <Field label="Monto ($)">
-          <input type="number" className={inputClass} value={monto} onChange={(e) => setMonto(e.target.value)} />
+          <DecimalInput className={inputClass} value={monto} onChange={setMonto} />
         </Field>
       )}
 
@@ -378,19 +379,17 @@ export const VentaFormDrawer = ({ open, onClose, initial, items, onNavigate }: P
                         <span className="ml-1 text-xs text-gray-400">{l.categoria}</span>
                       </td>
                       <td className="px-3 py-2">
-                        <input
-                          type="number"
+                        <DecimalInput
                           className={`${inputClass} py-1`}
                           value={l.pesoKg}
-                          onChange={(e) => setLine(l.animalId, 'pesoKg', e.target.value)}
+                          onChange={(v) => setLine(l.animalId, 'pesoKg', v)}
                         />
                       </td>
                       <td className="px-3 py-2">
-                        <input
-                          type="number"
+                        <DecimalInput
                           className={`${inputClass} py-1`}
                           value={l.precioKg}
-                          onChange={(e) => setLine(l.animalId, 'precioKg', e.target.value)}
+                          onChange={(v) => setLine(l.animalId, 'precioKg', v)}
                         />
                       </td>
                       <td className="px-3 py-2 text-right font-medium text-gray-700 dark:text-gray-200">

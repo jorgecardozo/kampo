@@ -12,6 +12,7 @@ import { useListMode } from '@features/shared/hooks/useListMode'
 import { InfiniteFooter, ModeToggle, Pagination } from '@features/shared/ui/ListControls'
 import { Drawer } from '@features/shared/ui/Drawer'
 import { Field, inputClass } from '@features/shared/ui/FormModal'
+import { DecimalInput } from '@features/shared/ui/DecimalInput'
 import {
   Potrero,
   archivePotrero,
@@ -230,7 +231,7 @@ export const PotrerosView = () => {
           <input className={inputClass} value={form.ubicacion} onChange={(e) => set('ubicacion', e.target.value)} />
         </Field>
         <Field label="Hectáreas">
-          <input type="number" className={inputClass} value={form.hectareas} onChange={(e) => set('hectareas', e.target.value)} />
+          <DecimalInput className={inputClass} value={form.hectareas} onChange={(v) => set('hectareas', v)} />
         </Field>
         <Field label="Capacidad (cabezas)">
           <input type="number" className={inputClass} value={form.capacidad} onChange={(e) => set('capacidad', e.target.value)} />

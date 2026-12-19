@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   archiveCategoria,
   createCategoria,
+  createCategoriasIniciales,
   fetchCategorias,
   fetchCategoriasConTotales,
   purgeCategoria,
@@ -30,6 +31,14 @@ export const useCreateCategoria = () => {
       qc.invalidateQueries({ queryKey: [KEY] })
       qc.invalidateQueries({ queryKey: ['dashboard.general'] })
     },
+  })
+}
+
+export const useCreateCategoriasIniciales = () => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: createCategoriasIniciales,
+    onSuccess: () => invalidateCat(qc),
   })
 }
 

@@ -10,7 +10,12 @@ export const CAMPOS = [
 
 export const RESPONSABLES = ['Jorge', 'Encargado', 'Capataz', 'Administración']
 
+// Los organismos van primero: son los que el cliente pidió para ir anotando
+// los pagos de caravanas y trámites.
 export const PROVEEDORES = [
+  'APROVIS',
+  'SENASA',
+  'Municipalidad',
   'Agro Insumos SRL',
   'YPF Agro',
   'Veterinaria del Campo',
@@ -29,7 +34,13 @@ export const CATEGORIAS_INICIALES = [
   'Maquinaria',
   'Veterinaria',
   'Alimento/Forraje',
+  'Caravanas y trámites',
   'Servicios',
   'Impuestos',
   'Otros',
 ]
+
+// Área de cada categoría sugerida (el resto va a "campo").
+const CATEGORIAS_GANADERIA = new Set(['Veterinaria', 'Alimento/Forraje', 'Caravanas y trámites'])
+export const areaCategoriaInicial = (nombre: string): 'campo' | 'ganaderia' =>
+  CATEGORIAS_GANADERIA.has(nombre) ? 'ganaderia' : 'campo'
