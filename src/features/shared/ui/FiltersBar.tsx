@@ -1,5 +1,6 @@
 import { ReactNode } from 'react'
 import { SlidersHorizontal, X } from 'lucide-react'
+import { PopoverClose } from '@radix-ui/react-popover'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { SearchInput } from './primitives'
 import { inputClass } from './FormModal'
@@ -72,13 +73,37 @@ export const FiltersBar = ({ search, onSearch, searchPlaceholder, children, chip
             )}
           </button>
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-72 p-4 grid gap-3">
-          {children}
-          {chips.length > 0 && onClearAll && (
-            <button type="button" onClick={onClearAll} className="mt-1 text-sm font-medium text-main-600 hover:text-main-700">
-              Limpiar filtros
-            </button>
-          )}
+        {/* Alto limitado al espacio visible (en el celular son muchos filtros):
+            el medio scrollea y el encabezado / pie quedan siempre a la vista. */}
+        <PopoverContent
+          align="end"
+          collisionPadding={12}
+          className="flex w-[min(20rem,calc(100vw-1.5rem))] flex-col p-0 max-h-[min(36rem,var(--radix-popover-content-available-height))]"
+        >
+          <div className="flex items-center justify-between border-b border-gray-200 dark:border-gray-700 px-4 py-2.5">
+            <span className="text-sm font-semibold text-gray-800 dark:text-gray-100">
+              Filtros{chips.length > 0 ? ` (${chips.length})` : ''}
+            </span>
+            <PopoverClose
+              aria-label="Cerrar filtros"
+              className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800"
+            >
+              <X size={16} />
+            </PopoverClose>
+          </div>
+          <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto overscroll-contain px-4 py-3">{children}</div>
+          <div className="flex items-center justify-between gap-2 border-t border-gray-200 dark:border-gray-700 px-4 py-2.5">
+            {chips.length > 0 && onClearAll ? (
+              <button type="button" onClick={onClearAll} className="text-sm font-medium text-main-600 hover:text-main-700">
+                Limpiar filtros
+              </button>
+            ) : (
+              <span />
+            )}
+            <PopoverClose className="rounded-lg bg-main-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-main-700">
+              Listo
+            </PopoverClose>
+          </div>
         </PopoverContent>
       </Popover>
     </div>

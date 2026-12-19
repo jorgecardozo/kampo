@@ -13,3 +13,24 @@
   background-color: #facc15 !important;
   color: white !important;
 }
+
+/* Celular: react-toastify ocupa todo el ancho pegado arriba y tapa el
+   encabezado de los formularios. Lo hacemos una tarjeta compacta. */
+@media only screen and (max-width: 480px) {
+  .Toastify__toast-container--top-right,
+  .Toastify__toast-container--top-center,
+  .Toastify__toast-container--top-left {
+    top: calc(env(safe-area-inset-top, 0px) + 8px);
+    left: 8px;
+    right: 8px;
+    width: auto;
+    padding: 0;
+  }
+  .Toastify__toast {
+    min-height: 44px;
+    margin-bottom: 6px;
+    padding: 6px 10px;
+    border-radius: 10px;
+    font-size: 14px;
+  }
+}

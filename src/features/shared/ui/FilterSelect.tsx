@@ -12,6 +12,8 @@ type Props = {
   className?: string
   // Render personalizado de cada opción (lista y valor elegido), ej: con un ícono o color.
   formatOptionLabel?: (option: SelectOption) => ReactNode
+  // Marca el campo en rojo (error de validación).
+  invalid?: boolean
 }
 
 // Selector de opciones basado en react-select (mismo motor que usaba el proyecto
@@ -24,6 +26,7 @@ export const FilterSelect = ({
   isSearchable = false,
   className = '',
   formatOptionLabel,
+  invalid = false,
 }: Props) => {
   const selected = options.find((o) => o.value === value) ?? null
 
@@ -42,7 +45,9 @@ export const FilterSelect = ({
         container: () => `w-full text-sm ${className}`,
         control: ({ isFocused }) =>
           `min-h-[38px] rounded-lg border bg-white dark:bg-gray-900 px-3 cursor-pointer transition-colors ${
-            isFocused
+            invalid
+              ? 'border-rose-500 ring-1 ring-rose-500'
+              : isFocused
               ? 'border-main-500 ring-1 ring-main-500'
               : 'border-gray-300 dark:border-gray-600'
           }`,

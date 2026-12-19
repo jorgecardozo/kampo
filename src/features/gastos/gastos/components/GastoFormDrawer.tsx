@@ -39,6 +39,8 @@ export const GastoFormDrawer = ({ open, onClose, initial, items, onNavigate }: P
   const canPrev = idx > 0
   const canNext = idx >= 0 && idx < (items?.length ?? 0) - 1
   const [form, setForm] = useState<GastoInput>(emptyInput())
+  // Errores de validación que se muestran debajo de cada campo.
+  const [errors, setErrors] = useState<{ categoriaId?: string; descripcion?: string }>({})
   const { data: categorias, isLoading: loadingCategorias } = useCategorias()
   const { mutateAsync: crearIniciales, isPending: creandoIniciales } = useCreateCategoriasIniciales()
   const sinCategorias = !loadingCategorias && (categorias?.length ?? 0) === 0
@@ -71,9 +73,13 @@ export const GastoFormDrawer = ({ open, onClose, initial, items, onNavigate }: P
           }
         : emptyInput()
     )
+    setErrors({})
   }, [open, initial])
 
-  const set = (k: keyof GastoInput, v: any) => setForm((p) => ({ ...p, [k]: v }))
+  const set = (k: keyof GastoInput, v: any) => {
+    setForm((p) => ({ ...p, [k]: v }))
+    setErrors((e) => (k in e ? { ...e, [k]: undefined } : e))
+  }
 
   const handleArchive = async () => {
     if (!isEdit) return
@@ -87,12 +93,13 @@ export const GastoFormDrawer = ({ open, onClose, initial, items, onNavigate }: P
   }
 
   const handleSubmit = async () => {
-    if (!form.categoriaId) {
-      toast.error('Elegí una categoría', { theme: 'colored' })
-      return
+    const nuevos = {
+      categoriaId: form.categoriaId ? undefined : 'Elegí una categoría',
+      descripcion: form.descripcion.trim() ? undefined : 'La descripción es obligatoria',
     }
-    if (!form.descripcion.trim()) {
-      toast.error('La descripción es obligatoria', { theme: 'colored' })
+    if (nuevos.categoriaId || nuevos.descripcion) {
+      setErrors(nuevos)
+      toast.error('Faltan completar campos obligatorios', { theme: 'colored' })
       return
     }
     const data = { ...form, monto: Number(form.monto) || 0 }
@@ -135,8 +142,10 @@ export const GastoFormDrawer = ({ open, onClose, initial, items, onNavigate }: P
           value={form.categoriaId}
           onChange={(v) => set('categoriaId', v)}
           placeholder="Seleccionar…"
+          invalid={!!errors.categoriaId}
           options={(categorias ?? []).map((c) => ({ value: c.id, label: c.nombre }))}
         />
+        {errors.categoriaId && <p className="mt-1 text-xs font-medium text-rose-500">{errors.categoriaId}</p>}
         {sinCategorias ? (
           <div className="mt-2 rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-900/20 p-2.5 text-xs text-amber-800 dark:text-amber-200">
             Todavía no tenés categorías. Las categorías agrupan los gastos (por ejemplo, las
@@ -157,7 +166,13 @@ export const GastoFormDrawer = ({ open, onClose, initial, items, onNavigate }: P
         )}
       </Field>
       <Field label="Descripción *" full>
-        <input className={inputClass} value={form.descripcion} onChange={(e) => set('descripcion', e.target.value)} />
+        <input
+          className={`${inputClass} ${errors.descripcion ? 'border-rose-500 dark:border-rose-500' : ''}`}
+          value={form.descripcion}
+          onChange={(e) => set('descripcion', e.target.value)}
+          placeholder="Ej: Caravanas para terneros"
+        />
+        {errors.descripcion && <p className="mt-1 text-xs font-medium text-rose-500">{errors.descripcion}</p>}
       </Field>
       <Field label="Monto ($)">
         <DecimalInput className={inputClass} value={form.monto} onChange={(v) => set('monto', v)} />
